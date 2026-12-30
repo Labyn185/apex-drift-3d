@@ -175,64 +175,93 @@ function createContactShadowTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+function createLicensePlateTexture(text = 'AA 7777 KA') {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = '#1d4ed8';
+  ctx.fillRect(0, 0, 24, 32);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(0, 32, 24, 32);
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, 252, 60);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 34px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 140, 34);
+  return new THREE.CanvasTexture(c);
+}
+
 let sharedContactShadowTex = null;
+let sharedPlateTex = null;
 
 // Build detailed 3D car mesh in Three.js (+Z is forward, +Y is up)
 window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   const THREE = window.THREE;
   const group = new THREE.Group();
 
-  if (!sharedContactShadowTex) {
-    sharedContactShadowTex = createContactShadowTexture();
-  }
+  if (!sharedContactShadowTex) sharedContactShadowTex = createContactShadowTexture();
+  if (!sharedPlateTex) sharedPlateTex = createLicensePlateTexture();
 
   let bodyColor = new THREE.Color(colorHex);
-  let metalness = 0.52;
-  let roughness = 0.22;
+  let metalness = 0.56;
+  let roughness = 0.20;
+  let clearcoat = 1.0;
+  let clearcoatRoughness = 0.06;
   let emissive = new THREE.Color(0x000000);
 
   if (skinId === 'matte_carbon') {
-    metalness = 0.25;
-    roughness = 0.78;
+    metalness = 0.22;
+    roughness = 0.80;
+    clearcoat = 0.08;
     bodyColor = new THREE.Color(colorHex).multiplyScalar(0.65);
   } else if (skinId === 'chrome') {
-    metalness = 0.94;
-    roughness = 0.08;
+    metalness = 0.96;
+    roughness = 0.06;
   } else if (skinId === 'dubai_gold') {
     bodyColor = new THREE.Color('#fbbf24');
     metalness = 0.96;
-    roughness = 0.1;
+    roughness = 0.08;
   } else if (skinId === 'neon_cyber') {
-    metalness = 0.65;
-    roughness = 0.18;
+    metalness = 0.68;
+    roughness = 0.16;
     emissive = new THREE.Color(colorHex).multiplyScalar(0.22);
   }
 
-  const bodyMat = new THREE.MeshStandardMaterial({
+  const bodyMat = new THREE.MeshPhysicalMaterial({
     color: bodyColor,
     metalness,
     roughness,
+    clearcoat,
+    clearcoatRoughness,
     emissive,
-    envMapIntensity: 1.4
+    envMapIntensity: 1.55
   });
 
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.4, roughness: 0.55 });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x070d1a,
-    metalness: 0.9,
-    roughness: 0.08,
-    envMapIntensity: 1.6,
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x060b16,
+    metalness: 0.88,
+    roughness: 0.05,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    envMapIntensity: 1.9,
     transparent: true,
-    opacity: 0.86
+    opacity: 0.88
   });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.95, roughness: 0.1, envMapIntensity: 1.5 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.96, roughness: 0.08, envMapIntensity: 1.7 });
 
   const W = carDef.physics.width * (visualMods.widebody ? 1.12 : 1.0);
   const L = carDef.physics.length;
 
   // Soft Ground Contact Shadow under the car so it always looks firmly planted
   const shadowPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(W * 1.42, L * 1.22),
+    new THREE.PlaneGeometry(W * 1.44, L * 1.24),
     new THREE.MeshBasicMaterial({ map: sharedContactShadowTex, transparent: true, depthWrite: false })
   );
   shadowPlane.rotation.x = -Math.PI / 2;
@@ -243,39 +272,27 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   const bodyGroup = new THREE.Group();
   group.add(bodyGroup);
 
-  // Smooth Curved Automotive Side-Profile Silhouette (ExtrudeGeometry with Bevel!)
+  // 1) Wide Sculpted Lower Car Body (fenders, hood, beltline, trunk)
   const halfL = L / 2;
-  const sideShape = new THREE.Shape();
-  // X = Z-axis (front is +halfL, rear is -halfL), Y = height
-  sideShape.moveTo(-halfL + 0.08, 0.22);
-  sideShape.lineTo(halfL - 0.12, 0.20);
-  // Front bumper & sloped nose
-  sideShape.quadraticCurveTo(halfL + 0.06, 0.34, halfL - 0.05, 0.54);
-  // Smooth aerodynamic hood
-  sideShape.quadraticCurveTo(halfL * 0.55, 0.68, L * 0.18, 0.72);
-  // Sloped windshield
-  sideShape.lineTo(-L * 0.02, 1.12);
-  // Curved roofline (fastback for Audi, coupe for BMW/Mercedes)
-  if (carDef.brand === 'audi') {
-    sideShape.quadraticCurveTo(-L * 0.24, 1.13, -halfL + 0.18, 0.76);
-  } else {
-    sideShape.quadraticCurveTo(-L * 0.18, 1.13, -L * 0.28, 0.80);
-    sideShape.lineTo(-halfL + 0.1, 0.74);
-  }
-  // Rear trunk & bumper
-  sideShape.lineTo(-halfL, 0.44);
-  sideShape.lineTo(-halfL + 0.08, 0.22);
+  const lowerShape = new THREE.Shape();
+  lowerShape.moveTo(-halfL + 0.08, 0.21);
+  lowerShape.lineTo(halfL - 0.12, 0.19);
+  lowerShape.quadraticCurveTo(halfL + 0.07, 0.34, halfL - 0.04, 0.53);
+  lowerShape.quadraticCurveTo(halfL * 0.55, 0.69, L * 0.19, 0.73);
+  lowerShape.lineTo(-L * 0.34, 0.74);
+  lowerShape.lineTo(-halfL + 0.08, 0.72);
+  lowerShape.lineTo(-halfL, 0.44);
+  lowerShape.lineTo(-halfL + 0.08, 0.21);
 
-  const extrudeW = W * 0.84;
-  const bodyGeo = new THREE.ExtrudeGeometry(sideShape, {
+  const extrudeW = W * 0.85;
+  const bodyGeo = new THREE.ExtrudeGeometry(lowerShape, {
     depth: extrudeW,
     bevelEnabled: true,
-    bevelThickness: 0.12,
-    bevelSize: 0.09,
+    bevelThickness: 0.09,
+    bevelSize: 0.07,
     bevelSegments: 5,
     curveSegments: 14
   });
-  // Rotate so X->Z (length) and Z->X (width), centered at X=0
   bodyGeo.translate(0, 0, -extrudeW / 2);
   bodyGeo.rotateY(-Math.PI / 2);
 
@@ -284,53 +301,57 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   mainBody.receiveShadow = true;
   bodyGroup.add(mainBody);
 
-  // Exterior tinted glass wrap + pillars (hidden in 1st-person so it NEVER blocks view!)
+  // 2) Tapered Upper Greenhouse / Cabin (realistic narrower tumblehome like a real coupe/sedan!)
   const exteriorCabin = new THREE.Group();
   const glassShape = new THREE.Shape();
-  glassShape.moveTo(L * 0.20, 0.73);
-  glassShape.lineTo(L * 0.01, 1.13);
-  glassShape.lineTo(-L * 0.26, 1.10);
-  glassShape.lineTo(-L * 0.36, 0.75);
+  glassShape.moveTo(L * 0.20, 0.71);
+  glassShape.lineTo(L * 0.00, 1.14);
+  glassShape.lineTo(-L * 0.24, 1.12);
+  if (carDef.brand === 'audi') {
+    glassShape.quadraticCurveTo(-L * 0.34, 0.94, -L * 0.41, 0.73);
+  } else {
+    glassShape.lineTo(-L * 0.36, 0.73);
+  }
   glassShape.closePath();
 
-  // Make glass wider than mainBody bevel (W*0.84 + 0.18 = ~W*0.92) so windows are clearly visible on sides, front & rear!
-  const glassW = extrudeW + 0.22;
+  const cabinW = W * 0.72; // Tapered narrower than lower body (W*0.85 + bevel) -> real shoulder line!
   const cabinGlassGeo = new THREE.ExtrudeGeometry(glassShape, {
-    depth: glassW,
+    depth: cabinW,
     bevelEnabled: true,
-    bevelThickness: 0.02,
-    bevelSize: 0.015,
-    bevelSegments: 2
+    bevelThickness: 0.04,
+    bevelSize: 0.03,
+    bevelSegments: 3
   });
-  cabinGlassGeo.translate(0, 0, -glassW / 2);
+  cabinGlassGeo.translate(0, 0, -cabinW / 2);
   cabinGlassGeo.rotateY(-Math.PI / 2);
   const cabinMesh = new THREE.Mesh(cabinGlassGeo, glassMat);
+  cabinMesh.castShadow = true;
   exteriorCabin.add(cabinMesh);
 
-  // Explicit sloped Front & Rear Windshield panels (guaranteed visible above 0.12m bevel!)
-  const frontGlassPanel = new THREE.Mesh(
-    new THREE.BoxGeometry(extrudeW * 0.86, 0.04, 0.96),
-    glassMat
-  );
-  frontGlassPanel.position.set(0, 0.97, L * 0.12);
-  frontGlassPanel.rotation.x = 0.43;
-
-  const rearGlassPanel = new THREE.Mesh(
-    new THREE.BoxGeometry(extrudeW * 0.84, 0.04, 0.98),
-    glassMat
-  );
-  rearGlassPanel.position.set(0, 0.96, -L * 0.28);
-  rearGlassPanel.rotation.x = -0.36;
-
-  exteriorCabin.add(frontGlassPanel, rearGlassPanel);
-
-  // Roof cap on top of glass + Shark-fin antenna (or Police Lightbar!)
-  const roofCap = new THREE.Mesh(new THREE.BoxGeometry(extrudeW * 0.88, 0.04, L * 0.25), bodyMat);
-  roofCap.position.set(0, 1.14, -L * 0.14);
-  const sharkFin = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 4), darkMat);
-  sharkFin.position.set(0, 1.21, -L * 0.23);
+  // Sculpted body-colored Roof & A/B/C Pillars framing the glass
+  const roofCap = new THREE.Mesh(new THREE.BoxGeometry(cabinW * 0.92, 0.045, L * 0.25), bodyMat);
+  roofCap.position.set(0, 1.16, -L * 0.12);
+  const sharkFin = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.13, 4), bodyMat);
+  sharkFin.position.set(0, 1.22, -L * 0.22);
   sharkFin.rotation.x = -0.3;
   exteriorCabin.add(roofCap, sharkFin);
+
+  for (const sx of [-1, 1]) {
+    // A-pillar
+    const aPillar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.56, 0.06), bodyMat);
+    aPillar.position.set(sx * (cabinW * 0.48), 0.93, L * 0.10);
+    aPillar.rotation.x = 0.52;
+    aPillar.rotation.z = sx * 0.14;
+    // B-pillar
+    const bPillar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.36, 0.07), darkMat);
+    bPillar.position.set(sx * (cabinW * 0.52), 0.92, -L * 0.09);
+    // C-pillar
+    const cPillar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.52, 0.08), bodyMat);
+    cPillar.position.set(sx * (cabinW * 0.48), 0.92, -L * 0.29);
+    cPillar.rotation.x = -0.58;
+    cPillar.rotation.z = sx * 0.14;
+    exteriorCabin.add(aPillar, bPillar, cPillar);
+  }
 
   let policeRedMat = null;
   let policeBlueMat = null;
@@ -338,51 +359,51 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   if (visualMods.isPolice) {
     policeRedMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
     policeBlueMat = new THREE.MeshBasicMaterial({ color: 0x1e3a8a });
-    const barBase = new THREE.Mesh(new THREE.BoxGeometry(extrudeW * 0.72, 0.06, 0.22), darkMat);
-    barBase.position.set(0, 1.18, -L * 0.10);
-    const redBeacon = new THREE.Mesh(new THREE.BoxGeometry(extrudeW * 0.34, 0.09, 0.22), policeRedMat);
-    redBeacon.position.set(-extrudeW * 0.18, 1.22, -L * 0.10);
-    const blueBeacon = new THREE.Mesh(new THREE.BoxGeometry(extrudeW * 0.34, 0.09, 0.22), policeBlueMat);
-    blueBeacon.position.set(extrudeW * 0.18, 1.22, -L * 0.10);
+    const barBase = new THREE.Mesh(new THREE.BoxGeometry(cabinW * 0.78, 0.06, 0.22), darkMat);
+    barBase.position.set(0, 1.20, -L * 0.10);
+    const redBeacon = new THREE.Mesh(new THREE.BoxGeometry(cabinW * 0.36, 0.09, 0.22), policeRedMat);
+    redBeacon.position.set(-cabinW * 0.19, 1.24, -L * 0.10);
+    const blueBeacon = new THREE.Mesh(new THREE.BoxGeometry(cabinW * 0.36, 0.09, 0.22), policeBlueMat);
+    blueBeacon.position.set(cabinW * 0.19, 1.24, -L * 0.10);
     policeLight = new THREE.PointLight(0xef4444, 2.5, 28);
-    policeLight.position.set(0, 1.6, -L * 0.10);
+    policeLight.position.set(0, 1.65, -L * 0.10);
     // White police doors
-    const whiteDoor = new THREE.Mesh(new THREE.BoxGeometry(extrudeW + 0.22, 0.26, L * 0.36), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }));
+    const whiteDoor = new THREE.Mesh(new THREE.BoxGeometry(extrudeW + 0.18, 0.26, L * 0.36), new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.3, clearcoat: 0.8 }));
     whiteDoor.position.set(0, 0.48, -L * 0.04);
     exteriorCabin.add(barBase, redBeacon, blueBeacon, policeLight);
     bodyGroup.add(whiteDoor);
   }
 
-  // B-pillars & window trim separating front/rear side windows
-  for (const sx of [-1, 1]) {
-    const bPillar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.35, 0.07), darkMat);
-    bPillar.position.set(sx * (glassW / 2 + 0.015), 0.91, -L * 0.10);
-    exteriorCabin.add(bPillar);
-  }
   bodyGroup.add(exteriorCabin);
 
-  // Small realistic exterior details (positioned outside the 0.12m bevel)
-  const hoodVent = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.03, 0.24), darkMat);
-  hoodVent.position.set(0, 0.76, L * 0.28);
+  // Windshield wipers resting at cowl
+  for (const wx of [-0.26, 0.22]) {
+    const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.02, 0.025), darkMat);
+    wiper.position.set(wx, 0.75, L * 0.20);
+    wiper.rotation.y = 0.12;
+    bodyGroup.add(wiper);
+  }
+
+  // Small realistic exterior details
+  const hoodVent = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.025, 0.22), darkMat);
+  hoodVent.position.set(0, 0.75, L * 0.28);
   hoodVent.rotation.x = 0.09;
   bodyGroup.add(hoodVent);
 
   const lowerIntake = new THREE.Mesh(new THREE.BoxGeometry(W * 0.72, 0.11, 0.06), darkMat);
-  lowerIntake.position.set(0, 0.29, L / 2 + 0.07);
+  lowerIntake.position.set(0, 0.28, L / 2 + 0.06);
   bodyGroup.add(lowerIntake);
 
-  const fuelCap = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.03, 12), darkMat);
+  const fuelCap = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.025, 12), darkMat);
   fuelCap.rotation.z = Math.PI / 2;
-  fuelCap.position.set(extrudeW / 2 + 0.13, 0.62, -L * 0.28);
+  fuelCap.position.set(extrudeW / 2 + 0.095, 0.61, -L * 0.28);
   bodyGroup.add(fuelCap);
 
   for (const sx of [-1, 1]) {
-    // Side fender vent
-    const sideVent = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.07), darkMat);
-    sideVent.position.set(sx * (extrudeW / 2 + 0.13), 0.50, L * 0.19);
-    // Door vertical seam line
-    const doorSeam = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.38, 0.02), darkMat);
-    doorSeam.position.set(sx * (extrudeW / 2 + 0.13), 0.48, -L * 0.12);
+    const sideVent = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.13, 0.06), darkMat);
+    sideVent.position.set(sx * (extrudeW / 2 + 0.095), 0.50, L * 0.19);
+    const doorSeam = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.38, 0.015), darkMat);
+    doorSeam.position.set(sx * (extrudeW / 2 + 0.095), 0.48, -L * 0.12);
     bodyGroup.add(sideVent, doorSeam);
   }
 
@@ -411,9 +432,13 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
     }
   }
 
-  // Rear license plate
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.13, 0.03), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
-  plate.position.set(0, 0.44, -L / 2 - 0.02);
+  // Ukrainian License Plate (AA 7777 KA)
+  const plate = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.52, 0.13),
+    new THREE.MeshBasicMaterial({ map: sharedPlateTex, side: THREE.DoubleSide })
+  );
+  plate.position.set(0, 0.44, -L / 2 - 0.03);
+  plate.rotation.y = Math.PI;
   bodyGroup.add(plate);
 
   // Real 3D Headlight SpotLight casting light on the asphalt ahead
