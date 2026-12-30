@@ -14,34 +14,47 @@
   renderer.toneMappingExposure = 1.12;
   container.appendChild(renderer.domElement);
 
-  // Realistic Sky-to-Ground + Sun Lighting + Procedural Car Paint Reflections
+  // Realistic Sky-to-Ground + Sun Lighting + HDR-style Car Paint Reflections
   const pmremGen = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x93c5fd);
+  envScene.background = new THREE.Color(0x60a5fa);
+  const envHorizon = new THREE.Mesh(
+    new THREE.CylinderGeometry(35, 35, 10, 24, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xe0f2fe, side: THREE.BackSide })
+  );
+  envHorizon.position.y = 3;
   const envFloor = new THREE.Mesh(
-    new THREE.PlaneGeometry(50, 50),
-    new THREE.MeshBasicMaterial({ color: 0x1e293b, side: THREE.DoubleSide })
+    new THREE.PlaneGeometry(80, 80),
+    new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
   );
   envFloor.rotation.x = -Math.PI / 2;
   envFloor.position.y = -2;
   const envSun = new THREE.Mesh(
-    new THREE.SphereGeometry(2.5, 12, 12),
-    new THREE.MeshBasicMaterial({ color: 0xfffbeb })
+    new THREE.SphereGeometry(4.0, 14, 14),
+    new THREE.MeshBasicMaterial({ color: 0xffffff })
   );
-  envSun.position.set(10, 12, 8);
-  envScene.add(envFloor, envSun);
-  scene.environment = pmremGen.fromScene(envScene, 0.04).texture;
+  envSun.position.set(14, 18, 10);
+  envScene.add(envHorizon, envFloor, envSun);
+  scene.environment = pmremGen.fromScene(envScene, 0.035).texture;
   pmremGen.dispose();
 
-  const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.78);
+  const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.82);
   scene.add(hemiLight);
 
-  const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.05);
-  dirLight.position.set(80, 140, 60);
+  const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+  dirLight.position.set(45, 75, 35);
   dirLight.castShadow = true;
-  dirLight.shadow.mapSize.width = 1024;
-  dirLight.shadow.mapSize.height = 1024;
+  dirLight.shadow.mapSize.width = 2048;
+  dirLight.shadow.mapSize.height = 2048;
+  dirLight.shadow.camera.near = 10;
+  dirLight.shadow.camera.far = 220;
+  dirLight.shadow.camera.left = -65;
+  dirLight.shadow.camera.right = 65;
+  dirLight.shadow.camera.top = 65;
+  dirLight.shadow.camera.bottom = -65;
+  dirLight.shadow.bias = -0.0005;
   scene.add(dirLight);
+  scene.add(dirLight.target);
 
   // UI Elements
   const menuOverlay = document.getElementById('menuOverlay');
@@ -1174,8 +1187,16 @@
         }
       }
       if (nearestLight && nearestDist < 55) {
-        rulesLightStatus.textContent = nearestLight.state === 'red' ? '🔴 ЧЕРВОНИЙ' : '🟢 ЗЕЛЕНИЙ';
-        rulesLightStatus.className = 'light-pill' + (nearestLight.state === 'red' ? ' red' : '');
+        if (nearestLight.state === 'red') {
+          rulesLightStatus.textContent = '🔴 ЧЕРВОНИЙ';
+          rulesLightStatus.className = 'light-pill red';
+        } else if (nearestLight.state === 'yellow') {
+          rulesLightStatus.textContent = '🟡 ЖОВТИЙ';
+          rulesLightStatus.className = 'light-pill yellow';
+        } else {
+          rulesLightStatus.textContent = '🟢 ЗЕЛЕНИЙ';
+          rulesLightStatus.className = 'light-pill';
+        }
       } else {
         rulesLightStatus.textContent = '🟢 ВІЛЬНО';
         rulesLightStatus.className = 'light-pill';
@@ -1227,6 +1248,7 @@
         player.z += (dz / d) * push;
         player.vx *= 0.5;
         player.vz *= 0.5;
+        window.soundEngine.playCrashThud();
         if (gameMode === 'rules' && r.hitCooldown <= 0) {
           r.hitCooldown = 3.5;
           fineCooldown = 0;
@@ -1308,12 +1330,18 @@
       rightBlink
     });
 
+    let sirenProx = 0;
+    if (policeCar && policeWanted) {
+      const dp = Math.hypot(player.x - policeCar.mesh.position.x, player.z - policeCar.mesh.position.z);
+      sirenProx = Math.max(0, Math.min(1, 1 - dp / 95));
+    }
     window.soundEngine.update(
       player.engineOn ? Math.min(1, player.rpm / 7500) : 0,
       driftingNow,
       Math.min(1, slipDeg / 55),
       isNitro,
-      player.engineOn
+      player.engineOn,
+      sirenProx
     );
   }
 
@@ -1526,11 +1554,11 @@
     }
 
     if (mode === 'first') {
-      // 1st-person cockpit view: seated behind dashboard & steering wheel, clear view over the hood
+      // 1st-person cockpit view: eye-level behind dashboard & lowered wheel, clear view over hood & gauges
       const eyeX = player.x - fx * 0.08;
       const eyeZ = player.z - fz * 0.08;
-      camera.position.set(eyeX, 1.14, eyeZ);
-      camera.lookAt(player.x + fx * 25, 0.94, player.z + fz * 25);
+      camera.position.set(eyeX, 1.15, eyeZ);
+      camera.lookAt(player.x + fx * 25, 0.92, player.z + fz * 25);
     } else if (mode === 'top') {
       // Overhead top-down view
       const targetX = player.x + player.vx * 0.15;
@@ -1615,19 +1643,34 @@
     updateRivals(dt);
     updateSmoke(dt);
 
-    // Animate 3D Traffic Lights
+    // Animate 3D Traffic Lights (Green -> Yellow -> Red -> Yellow -> Green)
     if (trackGroup && trackGroup.userData.trafficLights) {
       for (const tl of trackGroup.userData.trafficLights) {
         if (tl.passedCooldown > 0) tl.passedCooldown -= dt;
         tl.timer += dt;
-        if (tl.timer >= 8) {
+        const limit = tl.state === 'yellow' ? 1.5 : 7.5;
+        if (tl.timer >= limit) {
           tl.timer = 0;
-          tl.state = tl.state === 'green' ? 'red' : 'green';
+          if (tl.state === 'green') {
+            tl.state = 'yellow';
+            tl.nextState = 'red';
+          } else if (tl.state === 'red') {
+            tl.state = 'yellow';
+            tl.nextState = 'green';
+          } else {
+            tl.state = tl.nextState || 'green';
+          }
           tl.redMat.color.setHex(tl.state === 'red' ? 0xef4444 : 0x450a0a);
+          if (tl.yellowMat) tl.yellowMat.color.setHex(tl.state === 'yellow' ? 0xfacc15 : 0x422006);
           tl.greenMat.color.setHex(tl.state === 'green' ? 0x22c55e : 0x14532d);
         }
       }
     }
+
+    // Keep DirectionalLight shadow frustum centered around the player car!
+    dirLight.position.set(player.x + 45, 75, player.z + 35);
+    dirLight.target.position.set(player.x, 0, player.z);
+    dirLight.target.updateMatrixWorld();
 
     if (gameState === 'playing') {
       updatePlayer(dt);
