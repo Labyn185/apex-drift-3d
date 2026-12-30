@@ -336,20 +336,22 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   sharkFin.rotation.x = -0.3;
   exteriorCabin.add(roofCap, sharkFin);
 
+  const aLen = Math.hypot(L * 0.20, 0.43) * 0.86;
+  const aTilt = -Math.atan2(L * 0.20, 0.43);
+  const cLen = Math.hypot(L * 0.12, 0.39) * 0.86;
+  const cTilt = Math.atan2(L * 0.12, 0.39);
   for (const sx of [-1, 1]) {
-    // A-pillar (flush between cowl & roof corner)
-    const aPillar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.48, 0.055), bodyMat);
-    aPillar.position.set(sx * (cabinW * 0.47), 0.91, L * 0.09);
-    aPillar.rotation.x = 0.46;
-    aPillar.rotation.z = sx * 0.14;
+    // A-pillar (exact slope from cowl to roof front edge)
+    const aPillar = new THREE.Mesh(new THREE.BoxGeometry(0.04, aLen, 0.05), bodyMat);
+    aPillar.position.set(sx * (cabinW * 0.50), 0.92, L * 0.10);
+    aPillar.rotation.x = aTilt;
     // B-pillar
     const bPillar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.36, 0.07), darkMat);
     bPillar.position.set(sx * (cabinW * 0.51), 0.92, -L * 0.09);
-    // C-pillar (flush between trunk deck & roof rear corner)
-    const cPillar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.44, 0.07), bodyMat);
-    cPillar.position.set(sx * (cabinW * 0.47), 0.90, -L * 0.28);
-    cPillar.rotation.x = -0.52;
-    cPillar.rotation.z = sx * 0.14;
+    // C-pillar (exact slope from trunk deck to roof rear edge)
+    const cPillar = new THREE.Mesh(new THREE.BoxGeometry(0.04, cLen, 0.06), bodyMat);
+    cPillar.position.set(sx * (cabinW * 0.50), 0.92, -L * 0.30);
+    cPillar.rotation.x = cTilt;
     exteriorCabin.add(aPillar, bPillar, cPillar);
   }
 
