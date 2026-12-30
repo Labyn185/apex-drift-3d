@@ -40,9 +40,13 @@
 
     _notifyPlayers() {
       if (this.onPlayersChange) {
+        const seen = new Set([this.myNick]);
         const list = [this.myNick];
         for (const p of this.remotePlayers.values()) {
-          if (p.nick) list.push(p.nick);
+          if (p.nick && !seen.has(p.nick)) {
+            seen.add(p.nick);
+            list.push(p.nick);
+          }
         }
         this.onPlayersChange(list);
       }
@@ -153,7 +157,7 @@
         });
         this.peer.on('error', (err) => {
           if (err && err.type === 'unavailable-id') {
-            this._notifyStatus(`НІК ЗАЙНЯТИЙ (ОНЛАЙН)`, false);
+            this._notifyStatus(`ЛОКАЛ (НІК ЗАЙНЯТИЙ ОНЛАЙН)`, true);
           } else {
             this._notifyStatus(`ОНЛАЙН (ЛОКАЛ): ${this.myNick}`, true);
           }
