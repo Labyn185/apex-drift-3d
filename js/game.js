@@ -617,7 +617,7 @@
     clearEffects();
 
     scene.background = new THREE.Color(map.skyColor);
-    scene.fog = new THREE.FogExp2(map.fogColor, map.id === 'city_highway' ? 0.0024 : 0.0038);
+    scene.fog = new THREE.FogExp2(map.fogColor, map.id === 'city_highway' ? 0.0014 : 0.0038);
 
     trackSamples = window.buildTrackSamples(map, 26);
     trackGroup = window.build3DTrack(map, trackSamples);
