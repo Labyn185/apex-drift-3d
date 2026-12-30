@@ -287,13 +287,31 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
 
   exteriorCabin.add(frontGlassPanel, rearGlassPanel);
 
-  // Roof cap on top of glass + Shark-fin antenna
+  // Roof cap on top of glass + Shark-fin antenna (or Police Lightbar!)
   const roofCap = new THREE.Mesh(new THREE.BoxGeometry(extrudeW * 0.88, 0.04, L * 0.25), bodyMat);
   roofCap.position.set(0, 1.14, -L * 0.14);
   const sharkFin = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 4), darkMat);
   sharkFin.position.set(0, 1.21, -L * 0.23);
   sharkFin.rotation.x = -0.3;
   exteriorCabin.add(roofCap, sharkFin);
+
+  let policeRedMat = null;
+  let policeBlueMat = null;
+  if (visualMods.isPolice) {
+    policeRedMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    policeBlueMat = new THREE.MeshBasicMaterial({ color: 0x1e3a8a });
+    const barBase = new THREE.Mesh(new THREE.BoxGeometry(extrudeW * 0.72, 0.06, 0.22), darkMat);
+    barBase.position.set(0, 1.18, -L * 0.10);
+    const redBeacon = new THREE.Mesh(new THREE.BoxGeometry(extrudeW * 0.34, 0.08, 0.2), policeRedMat);
+    redBeacon.position.set(-extrudeW * 0.18, 1.21, -L * 0.10);
+    const blueBeacon = new THREE.Mesh(new THREE.BoxGeometry(extrudeW * 0.34, 0.08, 0.2), policeBlueMat);
+    blueBeacon.position.set(extrudeW * 0.18, 1.21, -L * 0.10);
+    // White police doors
+    const whiteDoor = new THREE.Mesh(new THREE.BoxGeometry(extrudeW + 0.22, 0.26, L * 0.36), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }));
+    whiteDoor.position.set(0, 0.48, -L * 0.04);
+    exteriorCabin.add(barBase, redBeacon, blueBeacon);
+    bodyGroup.add(whiteDoor);
+  }
 
   // B-pillars & window trim separating front/rear side windows
   for (const sx of [-1, 1]) {
@@ -662,7 +680,9 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
     dashCtx,
     dashTexture,
     leftBlinkerMat,
-    rightBlinkerMat
+    rightBlinkerMat,
+    policeRedMat,
+    policeBlueMat
   };
 
   return group;
