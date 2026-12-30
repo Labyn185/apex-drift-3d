@@ -123,6 +123,9 @@
   const onlinePlayersBox = document.getElementById('onlinePlayersBox');
   const hudOnlineCount = document.getElementById('hudOnlineCount');
   const hudOnlineNum = document.getElementById('hudOnlineNum');
+  const onlineQuickBar = document.getElementById('onlineQuickBar');
+  const quickFriendNick = document.getElementById('quickFriendNick');
+  const quickJoinBtn = document.getElementById('quickJoinBtn');
 
   // Persistent Profile (Coins, Skins, Tuning, Visual Mods, Records)
   function loadProfile() {
@@ -579,6 +582,7 @@
       document.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       gameMode = btn.dataset.mode;
+      onlineQuickBar.classList.toggle('hidden', gameMode !== 'online');
       if (gameMode === 'rules') {
         const cityMap = window.MAPS.find((m) => m.id === 'city_highway');
         if (cityMap && selectedMap.id !== cityMap.id) {
@@ -586,6 +590,10 @@
           loadTrack(cityMap);
           renderMaps();
         }
+      } else if (gameMode === 'online') {
+        // Also switch left tab to Online so status/participants are visible
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === 'online'));
+        document.querySelectorAll('.tab-content').forEach((c) => c.classList.toggle('active', c.id === 'tab-online'));
       }
     });
   });
@@ -730,6 +738,13 @@
     window.soundEngine.resume();
     clearEffects();
     resetPlayer();
+
+    if (gameMode === 'online' && !fromRemote && window.multiplayer && window.multiplayer.role === 'offline') {
+      const fNick = quickFriendNick.value.trim();
+      if (fNick) window.multiplayer.joinRoom(profile.nickname || 'APEX_UA', fNick);
+      else window.multiplayer.hostRoom(profile.nickname || 'APEX_UA');
+    }
+
     gameState = 'playing';
     menuOverlay.classList.add('hidden');
     finishModal.classList.add('hidden');
@@ -741,11 +756,16 @@
     hudOnlineCount.classList.toggle('hidden', !window.multiplayer || window.multiplayer.role === 'offline');
 
     hudBestMap.textContent = `Рекорд траси: ${(profile.records[selectedMap.id] || 0).toLocaleString('uk-UA')}`;
-    hudModeLabel.textContent = gameMode === 'drift' ? 'ЧАС' : (gameMode === 'rules' ? 'ПДР: МІСТО + ТРАСА' : 'ВІЛЬНИЙ ЗАЇЗД');
+    hudModeLabel.textContent =
+      gameMode === 'drift'
+        ? 'ЧАС'
+        : (gameMode === 'rules' ? 'ПДР: МІСТО + ТРАСА' : (gameMode === 'online' ? '🌐 ОНЛАЙН-ГОНКА' : 'ВІЛЬНИЙ ЗАЇЗД'));
     rulesBanner.classList.toggle('hidden', gameMode !== 'rules');
     cameraToggleHud.textContent = CAMERA_MODES[cameraModeIdx].label;
     if (gameMode === 'rules') {
       showToast('Заведіть двигун [I], дотримуйтесь ПДР!', 3.0, 'Заведіть двигун і дотримуйтесь правил дорожнього руху');
+    } else if (gameMode === 'online') {
+      showToast(`🌐 Онлайн по ніку: ${profile.nickname || 'APEX_UA'}`, 2.6);
     }
   }
 
@@ -1842,6 +1862,13 @@
     if (window.multiplayer) {
       window.multiplayer.joinRoom(profile.nickname || 'APEX_UA', fNick);
     }
+  });
+
+  quickJoinBtn.addEventListener('click', () => {
+    const fNick = quickFriendNick.value.trim();
+    if (!window.multiplayer) return;
+    if (fNick) window.multiplayer.joinRoom(profile.nickname || 'APEX_UA', fNick);
+    else window.multiplayer.hostRoom(profile.nickname || 'APEX_UA');
   });
 
   disconnectOnlineBtn.addEventListener('click', () => {
