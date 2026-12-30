@@ -533,18 +533,18 @@ function createRealisticTree(x, z, scale, kind) {
 }
 
 function createMountainRing(map) {
-  // Sculpted continuous 3D mountain range framing the valley closer (235m to 660m)
-  const radialSegs = 12;
+  // Sculpted continuous 3D mountain range outside all tracks & valley props (300m to 740m)
+  const radialSegs = 16;
   const thetaSegs = 96;
-  const innerR = 235;
-  const outerR = 660;
+  const innerR = 300;
+  const outerR = 740;
   const geo = new THREE.RingGeometry(innerR, outerR, thetaSegs, radialSegs);
   geo.rotateX(-Math.PI / 2);
 
   const pos = geo.attributes.position;
   const colors = [];
   const lowCol = new THREE.Color(
-    map.id === 'ice' ? 0xcbd5e1 : (map.id === 'canyon' ? 0x7c2d12 : (map.id === 'tokyo' ? 0x0f172a : 0x1e3f24))
+    map.id === 'ice' ? 0xcbd5e1 : (map.id === 'canyon' ? 0x6b321b : (map.id === 'tokyo' ? 0x0f172a : 0x1e3f24))
   );
   const midCol = new THREE.Color(
     map.id === 'ice' ? 0x64748b : (map.id === 'canyon' ? 0xb45309 : (map.id === 'tokyo' ? 0x1e293b : 0x3f4e4f))
@@ -563,10 +563,10 @@ function createMountainRing(map) {
     const ridge1 = Math.abs(Math.sin(ang * 5.0 + r * 0.008));
     const ridge2 = Math.sin(ang * 13.0 - r * 0.015) * 0.35 + 0.35;
     const ridge3 = Math.cos(ang * 23.0 + r * 0.025) * 0.15 + 0.15;
-    const env = Math.sin(t * Math.PI); // rises smoothly from innerR and slopes down at outerR
-    const maxH = map.id === 'canyon' ? 88 : (map.id === 'ice' || map.id === 'touge' ? 115 : 65);
+    const env = Math.pow(Math.sin(t * Math.PI), 0.72); // rises cleanly from innerR outside every road/prop
+    const maxH = map.id === 'canyon' ? 105 : (map.id === 'ice' || map.id === 'touge' ? 130 : 78);
     const y = env * (ridge1 * 0.65 + ridge2 * 0.25 + ridge3 * 0.1) * maxH;
-    pos.setY(i, y - 0.5);
+    pos.setY(i, y - 0.8);
 
     const c = new THREE.Color();
     const hNorm = Math.min(1, y / (maxH * 0.72));
@@ -855,12 +855,17 @@ window.build3DTrack = function (map, samples) {
         trackGroup.add(createRealisticTree(px, pz, 0.9 + (i % 3) * 0.25, 'cactus'));
       } else {
         const h = 8 + (i % 4) * 5;
-        const mesa = new THREE.Mesh(
-          new THREE.CylinderGeometry(4.5, 6.8, h, 7),
-          new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.95 })
+        const mMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.95 });
+        const mesa = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 6.8, h, 7), mMat);
+        const mx = px + nx * side * 7;
+        const mz = pz + nz * side * 7;
+        mesa.position.set(mx, h / 2 - 0.8, mz);
+        const baseLedge = new THREE.Mesh(
+          new THREE.CylinderGeometry(6.2, 8.6, 2.8, 7),
+          new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.96 })
         );
-        mesa.position.set(px + nx * side * 7, h / 2 - 0.5, pz + nz * side * 7);
-        trackGroup.add(mesa);
+        baseLedge.position.set(mx, 0.9, mz);
+        trackGroup.add(mesa, baseLedge);
       }
       // Desert rock boulders along edge
       const rock = new THREE.Mesh(
@@ -930,9 +935,9 @@ window.build3DTrack = function (map, samples) {
     roughness: 0.9
   });
 
-  for (let vi = 0; vi < 260; vi++) {
-    // Deterministic golden-angle spiral across the valley [-230m .. +230m]
-    const rad = 28 + Math.sqrt(vi / 260) * 205;
+  for (let vi = 0; vi < 300; vi++) {
+    // Deterministic golden-angle spiral across the inner valley (<270m, strictly inside mountains)
+    const rad = 26 + Math.sqrt(vi / 300) * 244;
     const theta = vi * 2.39996;
     const vx = Math.cos(theta) * rad;
     const vz = Math.sin(theta) * rad;
@@ -943,7 +948,7 @@ window.build3DTrack = function (map, samples) {
       const d2 = (vx - samples[si].x) ** 2 + (vz - samples[si].z) ** 2;
       if (d2 < minD2) minD2 = d2;
     }
-    if (minD2 < (halfW + 16) ** 2) continue;
+    if (minD2 < (halfW + 15) ** 2) continue;
 
     if (map.propType === 'city_highway') {
       if (vx < 5) {
@@ -982,7 +987,7 @@ window.build3DTrack = function (map, samples) {
       if (vi % 4 === 0) {
         const mh = 7 + (vi % 5) * 4;
         const mesa = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 6.2, mh, 7), rockMat);
-        mesa.position.set(vx, mh / 2 - 0.5, vz);
+        mesa.position.set(vx, mh / 2 - 0.8, vz);
         trackGroup.add(mesa);
       } else if (vi % 3 === 0) {
         const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(1.2 + (vi % 2) * 0.5, 0), shrubMat);
