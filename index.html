@@ -118,7 +118,7 @@
       <section class="panel map-panel">
         <div class="panel-header">
           <h2>Обери карту та режим</h2>
-          <span id="mapCountBadge" class="tag">5 3D-ТРАС</span>
+          <span id="mapCountBadge" class="tag">6 3D-ТРАС</span>
         </div>
 
         <div id="mapList" class="map-list"></div>
@@ -137,8 +137,18 @@
           <label class="mode-btn active" data-mode="rules">
             <input type="radio" name="gameMode" value="rules" checked />
             <span class="mode-title">🚦 Місто + Траса</span>
-            <span class="mode-desc">ПДР + голосовий інструктор</span>
+            <span class="mode-desc">ПДР + інструктор</span>
           </label>
+          <label class="mode-btn" data-mode="online">
+            <input type="radio" name="gameMode" value="online" />
+            <span class="mode-title">🌐 Онлайн-Гонка</span>
+            <span class="mode-desc">По ніку з друзями</span>
+          </label>
+        </div>
+
+        <div id="onlineQuickBar" class="online-quick hidden">
+          <input id="quickFriendNick" type="text" maxlength="10" placeholder="Нік друга (або порожньо для хосту)..." />
+          <button id="quickJoinBtn" type="button" class="shop-btn">Увійти по ніку</button>
         </div>
 
         <div class="controls-hint">
