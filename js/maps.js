@@ -365,26 +365,26 @@ function createSkyDome(topHex, horizonHex, isDay) {
   ctx.fillRect(0, 0, 1024, 512);
 
   if (isDay) {
-    // Soft sun halo & disc
-    const sunGrad = ctx.createRadialGradient(260, 155, 6, 260, 155, 160);
+    // Soft sun halo & disc visible above horizon in driving camera FOV (cy ~ 185-235)
+    const sunGrad = ctx.createRadialGradient(260, 200, 8, 260, 200, 150);
     sunGrad.addColorStop(0, 'rgba(255, 253, 240, 1.0)');
-    sunGrad.addColorStop(0.12, 'rgba(254, 249, 195, 0.65)');
-    sunGrad.addColorStop(0.45, 'rgba(254, 240, 138, 0.14)');
+    sunGrad.addColorStop(0.14, 'rgba(254, 249, 195, 0.75)');
+    sunGrad.addColorStop(0.45, 'rgba(254, 240, 138, 0.18)');
     sunGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = sunGrad;
     ctx.fillRect(0, 0, 1024, 512);
 
-    // Painterly soft clouds
-    for (let i = 0; i < 42; i++) {
+    // Painterly soft clouds positioned in the visible mid-low sky band (cy 175-242)
+    for (let i = 0; i < 46; i++) {
       const cx = (i * 97) % 1024;
-      const cy = 95 + (i % 5) * 28;
-      const rx = 55 + (i % 4) * 30;
+      const cy = 175 + (i % 6) * 12;
+      const rx = 55 + (i % 4) * 28;
       const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
-      cg.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+      cg.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
       cg.addColorStop(1, 'rgba(255, 255, 255, 0)');
       ctx.fillStyle = cg;
       ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, rx * 0.28, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, rx, rx * 0.24, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -581,16 +581,17 @@ window.build3DTrack = function (map, samples) {
         roofTrim.position.set(px, h + 0.35, pz);
         trackGroup.add(bldg, roofTrim);
 
-        // Curved-arm streetlamp on sidewalk
+        // Seamless streetlamp on sidewalk (pole + connected horizontal arm + lamp head)
         const lx = s.x + nx * side * (halfW + 2.8);
         const lz = s.z + nz * side * (halfW + 2.8);
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 6.4, 8), pillarMat);
         pole.position.set(lx, 3.2, lz);
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.1, 0.1), pillarMat);
-        arm.position.set(lx - nx * side * 0.65, 6.35, lz - nz * side * 0.65);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 1.5), pillarMat);
+        arm.position.set(lx - nx * side * 0.72, 6.35, lz - nz * side * 0.72);
         arm.rotation.y = Math.atan2(nx, nz);
-        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.12, 0.22), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
-        bulb.position.set(lx - nx * side * 1.2, 6.28, lz - nz * side * 1.2);
+        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.45), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
+        bulb.position.set(lx - nx * side * 1.35, 6.28, lz - nz * side * 1.35);
+        bulb.rotation.y = Math.atan2(nx, nz);
         trackGroup.add(pole, arm, bulb);
       } else {
         // Real-life Countryside: varied organic spruce/birch trees + highway guardrails + reflector bollards
