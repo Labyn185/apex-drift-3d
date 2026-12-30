@@ -157,7 +157,8 @@
     right: false,
     handbrake: false,
     nitro: false,
-    clutch: false
+    clutch: false,
+    reverse: false
   };
 
   const GEARS = ['R', 'N', '1', '2', '3', '4', '5', '6'];
@@ -735,6 +736,7 @@
       player.steer = 0;
     }
     if (code === 'KeyV' || code === 'ControlLeft' || code === 'ControlRight') keys.clutch = down;
+    if (code === 'KeyX') keys.reverse = down;
     if (code === 'Space') {
       keys.handbrake = down;
       if (gameState === 'playing') e.preventDefault();
@@ -751,7 +753,7 @@
       if (code === 'KeyE') shiftGear(1);
       if (code === 'KeyQ') shiftGear(-1);
       if (code === 'KeyZ') toggleSignal('left');
-      if (code === 'KeyX') toggleSignal('right');
+      if (code === 'KeyM') toggleSignal('right');
       if (code === 'KeyB') toggleSignal('hazard');
       if (code === 'KeyC') cycleCamera();
       if (code === 'Escape') {
@@ -865,13 +867,17 @@
     const gearInfo = GEAR_RATIOS[gear];
     const nitroMult = isNitro ? nitroPow : 1.0;
 
-    // Warn if pressing gas with engine off
-    if (keys.up && !player.engineOn && toastTimer <= 0) {
+    // Warn if pressing gas or reverse with engine off
+    if ((keys.up || keys.reverse) && !player.engineOn && toastTimer <= 0) {
       showToast('Двигун вимкнено! Натисніть [I] щоб завести', 2.0, 'Спочатку заведіть двигун');
     }
 
-    // Engine RPM & Realistic Clutch / Gear / Stall Logic
-    if (!player.engineOn) {
+    // Direct Reverse on [X]
+    if (keys.reverse && player.engineOn) {
+      const revTop = GEAR_RATIOS.R.maxSpd;
+      forwardVel = Math.max(-revTop, forwardVel - accel * 1.1 * dt);
+      player.rpm += (3200 - player.rpm) * Math.min(1, 6 * dt);
+    } else if (!player.engineOn) {
       player.rpm = Math.max(0, player.rpm - 2500 * dt);
     } else if (gear === 'N' || keys.clutch) {
       // Free-revving in Neutral or with Clutch depressed
@@ -916,7 +922,7 @@
       // Foot brake always slows down the car
       if (forwardVel > 0.5) forwardVel = Math.max(0, forwardVel - accel * 2.4 * dt);
       else if (forwardVel < -0.5) forwardVel = Math.min(0, forwardVel + accel * 2.4 * dt);
-    } else if (!keys.up) {
+    } else if (!keys.up && !keys.reverse) {
       forwardVel *= Math.pow(0.65, dt);
     }
 
