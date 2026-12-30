@@ -108,6 +108,21 @@
   const rulesLightStatus = document.getElementById('rulesLightStatus');
   const policeBadge = document.getElementById('policeBadge');
 
+  const careDirtText = document.getElementById('careDirtText');
+  const careScratchText = document.getElementById('careScratchText');
+  const careMileageText = document.getElementById('careMileageText');
+  const careDirtFill = document.getElementById('careDirtFill');
+  const careScratchFill = document.getElementById('careScratchFill');
+  const washCarBtn = document.getElementById('washCarBtn');
+  const polishCarBtn = document.getElementById('polishCarBtn');
+  const hudDirtPct = document.getElementById('hudDirtPct');
+  const hudScratchPct = document.getElementById('hudScratchPct');
+  const hudMileage = document.getElementById('hudMileage');
+  const indHeadlights = document.getElementById('indHeadlights');
+  const finishWearRow = document.getElementById('finishWearRow');
+  const finishWearSummary = document.getElementById('finishWearSummary');
+  const finishWashBtn = document.getElementById('finishWashBtn');
+
   const finalScoreEl = document.getElementById('finalScore');
   const finalCoinsEarnedEl = document.getElementById('finalCoinsEarned');
   const finalMaxAngleEl = document.getElementById('finalMaxAngle');
@@ -141,6 +156,8 @@
       ownedMods: {},
       equippedMods: {},
       carColors: {},
+      carWear: {},
+      carMileage: {},
       selectedCarId: 'bmw',
       selectedMapId: 'city_highway',
       transmissionMode: 'auto',
@@ -157,7 +174,21 @@
   if (!profile.ownedMods) profile.ownedMods = {};
   if (!profile.equippedMods) profile.equippedMods = {};
   if (!profile.records) profile.records = {};
+  if (!profile.carWear) profile.carWear = {};
+  if (!profile.carMileage) profile.carMileage = {};
   if (!profile.nickname) profile.nickname = 'APEX_UA';
+
+  const WASH_PRICE = 25;
+  const POLISH_PRICE = 40;
+
+  function getCarWear(carId) {
+    if (!profile.carWear[carId]) profile.carWear[carId] = { dirt: 0, scratch: 0 };
+    return profile.carWear[carId];
+  }
+
+  function getCarMileage(carId) {
+    return profile.carMileage[carId] || 0;
+  }
 
   function saveProfile() {
     localStorage.setItem('apex_drift_3d_profile', JSON.stringify(profile));
@@ -242,12 +273,20 @@
     blinkTimer: 0,
     blinkLit: false,
     cruiseOn: false,
-    cruiseVel: 0
+    cruiseVel: 0,
+    headlightsOn: true,
+    brakeHeat: 0,
+    backfireTimer: 0,
+    wiperTimer: 0,
+    wasAccelerating: false
   };
 
   let toastTimer = 0;
   let fineCooldown = 0;
   let offRoadCooldown = 0;
+  let scrapeCooldown = 0;
+  let washCooldown = 0;
+  let wearSaveTimer = 0;
   let lapMaxIdx = 0;
   function showToast(msg, duration = 2.4, speakText = null) {
     hudAlertToast.textContent = msg;
@@ -330,7 +369,92 @@
     playerCarMesh.position.set(player.x, 0, player.z);
     playerCarMesh.rotation.y = player.angle;
     scene.add(playerCarMesh);
+    const wear = getCarWear(selectedCar.id);
+    window.update3DCarWear(playerCarMesh, wear.dirt, wear.scratch, selectedMap.id);
+    renderCarCare();
   }
+
+  function renderCarCare() {
+    if (!careDirtText) return;
+    const wear = getCarWear(selectedCar.id);
+    const km = getCarMileage(selectedCar.id);
+    const dirtPct = Math.round(wear.dirt * 100);
+    const scratchPct = Math.round(wear.scratch * 100);
+
+    careDirtText.textContent = `${dirtPct}%`;
+    careScratchText.textContent = `${scratchPct}%`;
+    careMileageText.textContent = `${km.toFixed(1)} км`;
+    careDirtFill.style.width = `${dirtPct}%`;
+    careScratchFill.style.width = `${scratchPct}%`;
+
+    const isDirty = dirtPct >= 2;
+    const isScratched = scratchPct >= 2;
+    washCarBtn.disabled = !isDirty || profile.coins < WASH_PRICE;
+    polishCarBtn.disabled = !isScratched || profile.coins < POLISH_PRICE;
+    washCarBtn.textContent = isDirty ? `🚿 Помити • ${WASH_PRICE} 🪙` : '✓ Авто чисте';
+    polishCarBtn.textContent = isScratched ? `🛠️ Полірувати • ${POLISH_PRICE} 🪙` : '✓ Без подряпин';
+  }
+
+  function spawnWashFoamSpray() {
+    const colors = [0xf8fafc, 0x7dd3fc, 0x38bdf8];
+    for (let i = 0; i < 24; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: colors[i % colors.length],
+        transparent: true,
+        opacity: 0.78
+      });
+      const mesh = new THREE.Mesh(smokeGeo, mat);
+      const ang = Math.random() * Math.PI * 2;
+      const r = 1.0 + Math.random() * 1.6;
+      mesh.position.set(player.x + Math.cos(ang) * r, 0.4 + Math.random() * 1.1, player.z + Math.sin(ang) * r);
+      mesh.scale.setScalar(0.55 + Math.random() * 0.6);
+      scene.add(mesh);
+      smokeParticles.push({ mesh, life: 0.75, maxLife: 0.75, vy: 2.1, grow: 1.5 });
+    }
+  }
+
+  function washCurrentCar(fromTrack = false) {
+    const wear = getCarWear(selectedCar.id);
+    if (wear.dirt < 0.02 || profile.coins < WASH_PRICE) return false;
+    profile.coins -= WASH_PRICE;
+    wear.dirt = 0;
+    player.wiperTimer = 1.6;
+    saveProfile();
+    window.soundEngine.playWashSound();
+    spawnWashFoamSpray();
+    if (playerCarMesh) window.update3DCarWear(playerCarMesh, wear.dirt, wear.scratch, selectedMap.id);
+    renderCarCare();
+    renderSkins();
+    renderTuning();
+    if (fromTrack) {
+      showToast(`🚿 Авто вимито до блиску! -${WASH_PRICE} 🪙`, 2.8, 'Автомобіль помито, гарної дороги');
+    }
+    return true;
+  }
+
+  function polishCurrentCar() {
+    const wear = getCarWear(selectedCar.id);
+    if (wear.scratch < 0.02 || profile.coins < POLISH_PRICE) return false;
+    profile.coins -= POLISH_PRICE;
+    wear.scratch = 0;
+    saveProfile();
+    window.soundEngine.playBankChime();
+    if (playerCarMesh) window.update3DCarWear(playerCarMesh, wear.dirt, wear.scratch, selectedMap.id);
+    renderCarCare();
+    renderSkins();
+    renderTuning();
+    return true;
+  }
+
+  washCarBtn.addEventListener('click', () => washCurrentCar(false));
+  polishCarBtn.addEventListener('click', polishCurrentCar);
+  finishWashBtn.addEventListener('click', () => {
+    if (washCurrentCar(false)) {
+      const wear = getCarWear(selectedCar.id);
+      finishWearSummary.textContent = `🧼 Бруд: ${Math.round(wear.dirt * 100)}% • 🩹 Подряпини: ${Math.round(wear.scratch * 100)}%`;
+      finishWashBtn.classList.add('hidden');
+    }
+  });
 
   // Render Garage Cars
   function renderCars() {
@@ -448,6 +572,39 @@
 
   function renderTuning() {
     tuningListEl.innerHTML = '';
+    const wear = getCarWear(selectedCar.id);
+    const dPct = Math.round(wear.dirt * 100);
+    const sPct = Math.round(wear.scratch * 100);
+
+    // Quick Car Wash & Body Care inside Tuning tab too
+    const washItem = document.createElement('div');
+    washItem.className = 'shop-item';
+    washItem.innerHTML = `
+      <div class="shop-info">
+        <h4>🚿 Автомийка (${dPct}% бруду)</h4>
+        <p>Змиває бруд і пил та повертає заводський блиск кузова</p>
+      </div>
+      <button class="shop-btn ${dPct < 2 ? 'active-badge' : ''}" ${dPct < 2 || profile.coins < WASH_PRICE ? 'disabled' : ''}>
+        ${dPct < 2 ? 'Чисте ✓' : `${WASH_PRICE} 🪙`}
+      </button>
+    `;
+    washItem.querySelector('button').addEventListener('click', () => washCurrentCar(false));
+    tuningListEl.appendChild(washItem);
+
+    const polishItem = document.createElement('div');
+    polishItem.className = 'shop-item';
+    polishItem.innerHTML = `
+      <div class="shop-info">
+        <h4>🛠️ Полірування кузова (${sPct}% подряпин)</h4>
+        <p>Прибирає подряпини після зіткнень та притирань об відбійник</p>
+      </div>
+      <button class="shop-btn ${sPct < 2 ? 'active-badge' : ''}" ${sPct < 2 || profile.coins < POLISH_PRICE ? 'disabled' : ''}>
+        ${sPct < 2 ? 'Ціле ✓' : `${POLISH_PRICE} 🪙`}
+      </button>
+    `;
+    polishItem.querySelector('button').addEventListener('click', polishCurrentCar);
+    tuningListEl.appendChild(polishItem);
+
     const t = getCarTuning(selectedCar.id);
 
     // Performance upgrades
@@ -726,11 +883,18 @@
     lapMaxIdx = 0;
     fineCooldown = 0;
     offRoadCooldown = 0;
+    scrapeCooldown = 0;
+    washCooldown = 0;
+    wearSaveTimer = 0;
     policeWanted = false;
     policeChaseTimer = 0;
     policeBadge.classList.add('hidden');
     player.cruiseOn = false;
     player.cruiseVel = 0;
+    player.brakeHeat = 0;
+    player.backfireTimer = 0;
+    player.wiperTimer = 0;
+    player.wasAccelerating = false;
 
     if (playerCarMesh) {
       playerCarMesh.position.set(player.x, 0, player.z);
@@ -796,9 +960,23 @@
 
     hud.classList.add('hidden');
     finishModal.classList.remove('hidden');
+
+    const wear = getCarWear(selectedCar.id);
+    const dPct = Math.round(wear.dirt * 100);
+    const sPct = Math.round(wear.scratch * 100);
+    if (dPct >= 3 || sPct >= 3) {
+      finishWearRow.classList.remove('hidden');
+      finishWearSummary.textContent = `🧼 Бруд: ${dPct}% • 🩹 Подряпини: ${sPct}%`;
+      finishWashBtn.classList.toggle('hidden', dPct < 3);
+      finishWashBtn.disabled = profile.coins < WASH_PRICE;
+    } else {
+      finishWearRow.classList.add('hidden');
+    }
+
     renderMaps();
     renderSkins();
     renderTuning();
+    renderCarCare();
   }
 
   function exitToMenu() {
@@ -812,6 +990,7 @@
     renderMaps();
     renderSkins();
     renderTuning();
+    renderCarCare();
   }
 
   document.getElementById('startRaceBtn').addEventListener('click', () => startRace(false));
@@ -906,6 +1085,22 @@
       if (code === 'KeyZ') toggleSignal('left');
       if (code === 'KeyM') toggleSignal('right');
       if (code === 'KeyB') toggleSignal('hazard');
+      if (code === 'KeyG' && !e.repeat) {
+        window.soundEngine.playHornBeep(0.26);
+        showToast('📯 Біп-біп!', 1.0);
+        // Nearby AI car honks back if close ahead
+        for (const r of aiRivals) {
+          if (Math.hypot(player.x - r.mesh.position.x, player.z - r.mesh.position.z) < 22) {
+            setTimeout(() => window.soundEngine.playHornBeep(0.16), 220);
+            break;
+          }
+        }
+      }
+      if (code === 'KeyL' && !e.repeat) {
+        player.headlightsOn = !player.headlightsOn;
+        window.soundEngine.playBlinkerClick(player.headlightsOn);
+        showToast(player.headlightsOn ? '💡 Фари увімкнено' : '💡 Фари вимкнено', 1.3);
+      }
       if (code === 'KeyC') cycleCamera();
       if (code === 'Escape') {
         if (!controlsModal.classList.contains('hidden')) toggleControlsModal(false);
@@ -960,16 +1155,31 @@
   const skidGeo = new THREE.PlaneGeometry(0.35, 0.9);
   skidGeo.rotateX(-Math.PI / 2);
 
-  function spawnSmoke(x, z) {
+  function spawnSmoke(x, z, colorOverride = null, vy = 1.4, grow = 2.2) {
     const mat = new THREE.MeshBasicMaterial({
-      color: selectedMap.smokeColor,
+      color: colorOverride !== null ? colorOverride : selectedMap.smokeColor,
       transparent: true,
       opacity: 0.48
     });
     const mesh = new THREE.Mesh(smokeGeo, mat);
     mesh.position.set(x + (Math.random() - 0.5) * 0.7, 0.35, z + (Math.random() - 0.5) * 0.7);
     scene.add(mesh);
-    smokeParticles.push({ mesh, life: 0.65, maxLife: 0.65 });
+    smokeParticles.push({ mesh, life: 0.65, maxLife: 0.65, vy, grow });
+  }
+
+  function spawnSparks(x, z, count = 8) {
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0xfbbf24 : 0xf97316,
+        transparent: true,
+        opacity: 0.95
+      });
+      const mesh = new THREE.Mesh(smokeGeo, mat);
+      mesh.scale.setScalar(0.22 + Math.random() * 0.16);
+      mesh.position.set(x + (Math.random() - 0.5) * 1.1, 0.35 + Math.random() * 0.5, z + (Math.random() - 0.5) * 1.1);
+      scene.add(mesh);
+      smokeParticles.push({ mesh, life: 0.28, maxLife: 0.28, vy: 3.2 + Math.random() * 2.5, grow: -0.4 });
+    }
   }
 
   function spawnSkid(x, z, angle) {
@@ -1159,14 +1369,25 @@
     player.x += player.vx * dt;
     player.z += player.vz * dt;
 
-    // Track boundary bounce
+    // Track boundary bounce (expand smoothly at the 3D Car Wash bay pocket!)
     const { dist, nearest } = getNearestTrackPoint(player.x, player.z);
-    const maxOffset = selectedMap.roadWidth * 0.5 + 1.8;
+    const wash = trackGroup && trackGroup.userData ? trackGroup.userData.carWash : null;
+    const nearWashBay = wash && Math.hypot(player.x - wash.x, player.z - wash.z) < 13.0;
+    const maxOffset = selectedMap.roadWidth * 0.5 + (nearWashBay ? 7.2 : 1.8);
+    if (scrapeCooldown > 0) scrapeCooldown -= dt;
     if (dist > maxOffset) {
       const nx = (nearest.x - player.x) / (dist || 1);
       const nz = (nearest.z - player.z) / (dist || 1);
       player.x += nx * (dist - maxOffset);
       player.z += nz * (dist - maxOffset);
+      const hitSpd = Math.hypot(player.vx, player.vz);
+      if (hitSpd > 6 && scrapeCooldown <= 0) {
+        scrapeCooldown = 0.5;
+        const wear = getCarWear(selectedCar.id);
+        wear.scratch = Math.min(1, wear.scratch + Math.min(0.14, hitSpd * 0.0032));
+        spawnSparks(player.x, player.z, 7);
+        window.soundEngine.playScrapeSound();
+      }
       player.vx *= 0.78;
       player.vz *= 0.78;
     }
@@ -1175,6 +1396,52 @@
     const totalSpeed = Math.hypot(player.vx, player.vz);
     const speedKmhNow = Math.round(totalSpeed * 3.6);
     if (fineCooldown > 0) fineCooldown -= dt;
+    if (washCooldown > 0) washCooldown -= dt;
+
+    // Mileage + realistic Dirt accumulation & Exhaust Backfire Pop
+    const wear = getCarWear(selectedCar.id);
+    profile.carMileage[selectedCar.id] = getCarMileage(selectedCar.id) + (totalSpeed * dt) / 1000;
+    wearSaveTimer += dt;
+    if (wearSaveTimer >= 2.5) {
+      wearSaveTimer = 0;
+      saveProfile();
+    }
+
+    const isOffAsphalt = dist > selectedMap.roadWidth * 0.5 + 0.4;
+    if (totalSpeed > 3) {
+      const dirtMapRate = selectedMap.id === 'canyon' ? 1.8 : (selectedMap.id === 'touge' ? 1.3 : (selectedMap.id === 'ice' ? 1.1 : 0.75));
+      if (isOffAsphalt && !nearWashBay) {
+        wear.dirt = Math.min(1, wear.dirt + 0.055 * dt);
+        if (Math.random() < 0.7) {
+          const dustCol = selectedMap.id === 'ice' ? 0xf8fafc : (selectedMap.id === 'canyon' ? 0xd97706 : 0x6b4423);
+          const rearX = player.x - nfx * (phys.length * 0.34);
+          const rearZ = player.z - nfz * (phys.length * 0.34);
+          spawnSmoke(rearX, rearZ, dustCol, 1.8, 2.4);
+        }
+      } else {
+        wear.dirt = Math.min(1, wear.dirt + (0.0022 + (player.isDrifting ? 0.007 : 0)) * dirtMapRate * dt);
+      }
+    }
+
+    if (player.wasAccelerating && !keys.up && player.engineOn && player.rpm > 4800) {
+      player.backfireTimer = 0.14;
+      window.soundEngine.playBackfirePop();
+    }
+    player.wasAccelerating = keys.up && player.engineOn && !keys.clutch;
+    if (player.backfireTimer > 0) player.backfireTimer -= dt;
+    if (player.wiperTimer > 0) player.wiperTimer -= dt;
+
+    // 3D Drive-In Car Wash Bay Interaction (25 🪙 washes car with water foam!)
+    if (wash && nearWashBay && Math.hypot(player.x - wash.x, player.z - wash.z) < wash.radius && speedKmhNow < 48 && washCooldown <= 0) {
+      washCooldown = 5.5;
+      if (wear.dirt < 0.04) {
+        showToast('🚿 Ваше авто вже чисте!', 2.0);
+      } else if (profile.coins < WASH_PRICE) {
+        showToast(`🚿 Автомийка коштує ${WASH_PRICE} 🪙 — замало монет!`, 2.4);
+      } else {
+        washCurrentCar(true);
+      }
+    }
 
     // Lap completion check (+20 coins per completed lap!)
     let nearestSampleIdx = 0;
@@ -1294,6 +1561,10 @@
         const push = 3.4 - d;
         player.x += (dx / d) * push;
         player.z += (dz / d) * push;
+        if (totalSpeed > 5) {
+          wear.scratch = Math.min(1, wear.scratch + Math.min(0.22, 0.06 + totalSpeed * 0.004));
+          spawnSparks((player.x + r.mesh.position.x) * 0.5, (player.z + r.mesh.position.z) * 0.5, 10);
+        }
         player.vx *= 0.5;
         player.vz *= 0.5;
         window.soundEngine.playCrashThud();
@@ -1359,11 +1630,33 @@
       camera.updateProjectionMatrix();
     }
     ud.cockpitWheel.rotation.z = -player.steer * 1.2;
-    ud.tailMat.emissiveIntensity = keys.down || keys.handbrake || driftingNow ? 2.2 : 0.6;
-    for (const fl of ud.flames) {
-      fl.visible = isNitro;
-      if (isNitro) fl.scale.z = 0.8 + Math.random() * 0.7;
+    ud.tailMat.emissiveIntensity = (keys.down || keys.handbrake || driftingNow) ? 2.2 : (player.headlightsOn ? 0.65 : 0.15);
+    if (ud.headMat) ud.headMat.emissiveIntensity = player.headlightsOn ? 1.9 : 0.05;
+    if (ud.headLightSpot) ud.headLightSpot.intensity = player.headlightsOn ? 1.85 : 0;
+
+    // Brake disc thermal glow when braking at high speed
+    const targetHeat = (keys.down && totalSpeed > 14) ? 1.8 : 0;
+    player.brakeHeat += (targetHeat - player.brakeHeat) * Math.min(1, (targetHeat > 0 ? 5.5 : 1.8) * dt);
+    if (ud.brakeDiscMats) {
+      for (const bm of ud.brakeDiscMats) bm.emissiveIntensity = player.brakeHeat;
     }
+
+    // Windshield wipers animation when washing
+    if (ud.wipers && ud.wipers.length) {
+      const wipeAngle = player.wiperTimer > 0 ? Math.abs(Math.sin(player.wiperTimer * 9)) * 0.95 : 0;
+      for (const wp of ud.wipers) wp.rotation.z = -0.05 + wipeAngle;
+    }
+
+    // Exhaust flames (cyan nitro OR orange high-RPM lift-off backfire pop!)
+    const showBackfire = !isNitro && player.backfireTimer > 0;
+    if (ud.flameMat) ud.flameMat.color.setHex(showBackfire ? 0xf97316 : 0x38bdf8);
+    for (const fl of ud.flames) {
+      fl.visible = isNitro || showBackfire;
+      if (fl.visible) fl.scale.z = showBackfire ? 0.55 + Math.random() * 0.45 : 0.8 + Math.random() * 0.7;
+    }
+
+    // Sync live dirt, mud & paint scratches onto 3D car body, wheels & windshield!
+    window.update3DCarWear(playerCarMesh, wear.dirt, wear.scratch, selectedMap.id);
 
     // 3D Turn Signal Lamps
     const leftBlink = player.blinkLit && (player.turnSignal === 'left' || player.turnSignal === 'hazard');
@@ -1380,7 +1673,8 @@
       stalled: player.stalled,
       clutch: keys.clutch,
       leftBlink,
-      rightBlink
+      rightBlink,
+      kmText: `${getCarMileage(selectedCar.id).toFixed(1)} КМ`
     });
 
     let sirenProx = 0;
@@ -1572,10 +1866,11 @@
     for (let i = smokeParticles.length - 1; i >= 0; i--) {
       const p = smokeParticles[i];
       p.life -= dt;
-      p.mesh.position.y += 1.4 * dt;
-      const s = 1 + (1 - p.life / p.maxLife) * 2.2;
+      p.mesh.position.y += (p.vy || 1.4) * dt;
+      const g = typeof p.grow === 'number' ? p.grow : 2.2;
+      const s = Math.max(0.08, 1 + (1 - p.life / p.maxLife) * g);
       p.mesh.scale.set(s, s, s);
-      p.mesh.material.opacity = Math.max(0, (p.life / p.maxLife) * 0.48);
+      p.mesh.material.opacity = Math.max(0, (p.life / p.maxLife) * 0.58);
       if (p.life <= 0) {
         scene.remove(p.mesh);
         smokeParticles.splice(i, 1);
@@ -1655,6 +1950,12 @@
     const rightBlink = player.blinkLit && (player.turnSignal === 'right' || player.turnSignal === 'hazard');
     indLeft.classList.toggle('lit', leftBlink);
     indRight.classList.toggle('lit', rightBlink);
+    if (indHeadlights) indHeadlights.classList.toggle('on', player.headlightsOn);
+
+    const wear = getCarWear(selectedCar.id);
+    if (hudDirtPct) hudDirtPct.textContent = `${Math.round(wear.dirt * 100)}%`;
+    if (hudScratchPct) hudScratchPct.textContent = `${Math.round(wear.scratch * 100)}%`;
+    if (hudMileage) hudMileage.textContent = `${getCarMileage(selectedCar.id).toFixed(1)} км`;
 
     if (player.engineOn) {
       indEngine.textContent = 'МОТОР: УВІМК';
@@ -1779,6 +2080,13 @@
     updateSmoke(dt);
     syncRemotePlayers(dt);
 
+    // Spin 3D Car Wash rollers smoothly
+    if (trackGroup && trackGroup.userData.carWash && trackGroup.userData.carWash.rollers) {
+      for (const r of trackGroup.userData.carWash.rollers) {
+        r.rotation.y += 4.2 * dt;
+      }
+    }
+
     // Animate 3D Traffic Lights (Green -> Yellow -> Red -> Yellow -> Green)
     if (trackGroup && trackGroup.userData.trafficLights) {
       for (const tl of trackGroup.userData.trafficLights) {
@@ -1801,6 +2109,12 @@
           tl.greenMat.color.setHex(tl.state === 'green' ? 0x22c55e : 0x14532d);
         }
       }
+    }
+
+    if (gameState !== 'playing' && player.wiperTimer > 0 && playerCarMesh && playerCarMesh.userData.wipers) {
+      player.wiperTimer = Math.max(0, player.wiperTimer - dt);
+      const wipeAngle = player.wiperTimer > 0 ? Math.abs(Math.sin(player.wiperTimer * 9)) * 0.95 : 0;
+      for (const wp of playerCarMesh.userData.wipers) wp.rotation.z = -0.05 + wipeAngle;
     }
 
     // Keep DirectionalLight shadow frustum centered around the player car!
