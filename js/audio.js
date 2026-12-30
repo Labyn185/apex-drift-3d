@@ -37,7 +37,7 @@ class SoundEngine {
     try {
       this.ctx = new AudioCtx();
 
-      // Dual-oscillator rich car engine (sawtooth + sub-octave triangle + dynamic lowpass)
+      // Dual-oscillator rich car engine (sawtooth + sub-octave triangle + harmonic rumble + dynamic lowpass)
       this.engineOsc = this.ctx.createOscillator();
       this.engineOsc.type = 'sawtooth';
       this.engineOsc.frequency.value = 55;
@@ -46,20 +46,26 @@ class SoundEngine {
       this.engineSubOsc.type = 'triangle';
       this.engineSubOsc.frequency.value = 27.5;
 
+      this.engineHarmOsc = this.ctx.createOscillator();
+      this.engineHarmOsc.type = 'sine';
+      this.engineHarmOsc.frequency.value = 82.5;
+
       this.engineFilter = this.ctx.createBiquadFilter();
       this.engineFilter.type = 'lowpass';
       this.engineFilter.frequency.value = 220;
-      this.engineFilter.Q.value = 2.0;
+      this.engineFilter.Q.value = 2.2;
 
       this.engineGain = this.ctx.createGain();
       this.engineGain.gain.value = 0;
 
       this.engineOsc.connect(this.engineFilter);
       this.engineSubOsc.connect(this.engineFilter);
+      this.engineHarmOsc.connect(this.engineFilter);
       this.engineFilter.connect(this.engineGain);
       this.engineGain.connect(this.ctx.destination);
       this.engineOsc.start();
       this.engineSubOsc.start();
+      this.engineHarmOsc.start();
 
       // Police siren oscillator (quiet unless in pursuit)
       this.sirenOsc = this.ctx.createOscillator();
@@ -132,6 +138,7 @@ class SoundEngine {
     const baseFreq = 46 + speedRatio * 145 + (isNitro ? 38 : 0);
     this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.05);
     this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.05);
+    if (this.engineHarmOsc) this.engineHarmOsc.frequency.setTargetAtTime(baseFreq * 1.5, now, 0.05);
     this.engineFilter.frequency.setTargetAtTime(190 + speedRatio * 680 + (isNitro ? 240 : 0), now, 0.06);
     this.engineGain.gain.setTargetAtTime(0.038 + speedRatio * 0.052, now, 0.06);
 
