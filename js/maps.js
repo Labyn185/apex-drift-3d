@@ -7,9 +7,9 @@ window.MAPS = [
     gripLabel: 'Зчеплення: Асфальт ПДР',
     gripFactor: 1.0,
     roadWidth: 20,
-    skyColor: 0x38bdf8,
-    fogColor: 0xbae6fd,
-    groundColor: 0x1e3a24,
+    skyColor: 0xcce8fa,
+    fogColor: 0xd4eaf7,
+    groundColor: 0x264d2b,
     roadColor: 0x262b36,
     curbColor: 0xe2e8f0,
     accentColor: 0xfacc15,
@@ -303,17 +303,46 @@ function createGroundTexture(groundHex) {
   return tex;
 }
 
-function createBuildingTexture(baseHex, litHex) {
+function createBuildingTexture(styleIdx) {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 256;
+  c.width = 256;
+  c.height = 512;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 128, 256);
-  for (let y = 12; y < 244; y += 22) {
-    for (let x = 10; x < 118; x += 22) {
-      ctx.fillStyle = Math.random() > 0.35 ? litHex : '#1e293b';
-      ctx.fillRect(x, y, 14, 14);
+
+  if (styleIdx === 0) {
+    // Glass Office Tower
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(0, 0, 256, 512);
+    for (let y = 8; y < 504; y += 26) {
+      for (let x = 8; x < 248; x += 24) {
+        const g = ctx.createLinearGradient(x, y, x + 18, y + 20);
+        g.addColorStop(0, Math.random() > 0.25 ? '#60a5fa' : '#334155');
+        g.addColorStop(1, '#1e3a5f');
+        ctx.fillStyle = g;
+        ctx.fillRect(x, y, 18, 20);
+      }
+    }
+  } else if (styleIdx === 1) {
+    // Residential Concrete/Brick Apartment Block
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(0, 0, 256, 512);
+    for (let y = 14; y < 498; y += 34) {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(0, y + 24, 256, 4); // balcony ledge
+      for (let x = 14; x < 242; x += 36) {
+        ctx.fillStyle = Math.random() > 0.45 ? '#fde68a' : (Math.random() > 0.5 ? '#94a3b8' : '#0f172a');
+        ctx.fillRect(x, y, 22, 22);
+      }
+    }
+  } else {
+    // Warm Sandstone Modern Facade
+    ctx.fillStyle = '#57534e';
+    ctx.fillRect(0, 0, 256, 512);
+    for (let y = 16; y < 496; y += 32) {
+      for (let x = 12; x < 244; x += 32) {
+        ctx.fillStyle = Math.random() > 0.35 ? '#fef3c7' : '#1c1917';
+        ctx.fillRect(x, y, 20, 20);
+      }
     }
   }
   const tex = new THREE.CanvasTexture(c);
@@ -322,19 +351,58 @@ function createBuildingTexture(baseHex, litHex) {
   return tex;
 }
 
-function createSkyDome(topHex, horizonHex) {
+function createSkyDome(topHex, horizonHex, isDay) {
   const c = document.createElement('canvas');
-  c.width = 4;
-  c.height = 256;
+  c.width = 1024;
+  c.height = 512;
   const ctx = c.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
   grad.addColorStop(0, topHex);
-  grad.addColorStop(0.55, horizonHex);
+  grad.addColorStop(0.42, horizonHex);
+  grad.addColorStop(0.55, isDay ? '#e0f2fe' : horizonHex);
   grad.addColorStop(1, horizonHex);
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 4, 256);
+  ctx.fillRect(0, 0, 1024, 512);
+
+  if (isDay) {
+    // Soft sun halo & disc
+    const sunGrad = ctx.createRadialGradient(260, 155, 6, 260, 155, 160);
+    sunGrad.addColorStop(0, 'rgba(255, 253, 240, 1.0)');
+    sunGrad.addColorStop(0.12, 'rgba(254, 249, 195, 0.65)');
+    sunGrad.addColorStop(0.45, 'rgba(254, 240, 138, 0.14)');
+    sunGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(0, 0, 1024, 512);
+
+    // Painterly soft clouds
+    for (let i = 0; i < 42; i++) {
+      const cx = (i * 97) % 1024;
+      const cy = 95 + (i % 5) * 28;
+      const rx = 55 + (i % 4) * 30;
+      const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
+      cg.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+      cg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, rx * 0.28, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle misty distant horizon ridge silhouette
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo(0, 275);
+    for (let x = 0; x <= 1024; x += 32) {
+      const h = 258 - Math.abs(Math.sin(x * 0.012)) * 16 - Math.cos(x * 0.03) * 8;
+      ctx.lineTo(x, h);
+    }
+    ctx.lineTo(1024, 290);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   const tex = new THREE.CanvasTexture(c);
-  const geo = new THREE.SphereGeometry(750, 24, 16);
+  const geo = new THREE.SphereGeometry(750, 32, 20);
   const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false });
   return new THREE.Mesh(geo, mat);
 }
@@ -364,9 +432,10 @@ window.build3DTrack = function (map, samples) {
   const trackGroup = new THREE.Group();
 
   // Atmospheric Sky Dome
-  const skyTop = map.id === 'city_highway' ? '#0284c7' : (map.id === 'canyon' ? '#7c2d12' : '#050814');
-  const skyHorizon = '#' + new THREE.Color(map.skyColor).getHexString();
-  trackGroup.add(createSkyDome(skyTop, skyHorizon));
+  const isDay = map.id === 'city_highway';
+  const skyTop = isDay ? '#1d6fb8' : (map.id === 'canyon' ? '#7c2d12' : '#050814');
+  const skyHorizon = isDay ? '#7cc4fa' : '#' + new THREE.Color(map.skyColor).getHexString();
+  trackGroup.add(createSkyDome(skyTop, skyHorizon, isDay));
 
   // Textured Ground plane
   const groundGeo = new THREE.PlaneGeometry(1800, 1800);
@@ -384,7 +453,7 @@ window.build3DTrack = function (map, samples) {
   // Build road ribbon + alternating curb ribbon with UVs
   const n = samples.length;
   const halfW = map.roadWidth / 2;
-  const curbW = halfW + 1.5;
+  const curbW = halfW + (map.id === 'city_highway' ? 3.2 : 1.5);
 
   const roadVerts = [];
   const roadUVs = [];
@@ -494,49 +563,76 @@ window.build3DTrack = function (map, samples) {
 
     if (map.propType === 'city_highway') {
       if (px < 10) {
-        // Clean Cityscape: modern buildings + streetlamps
-        const h = 15 + (i % 5) * 7;
-        const w = 11 + (i % 3) * 2;
-        const bTex = createBuildingTexture(i % 2 === 0 ? '#334155' : '#475569', '#fef08a');
-        const bMat = new THREE.MeshStandardMaterial({ map: bTex, roughness: 0.72 });
+        // Real-life Cityscape: 3 architectural styles + rooftop trim + curved streetlamps
+        const h = 16 + (i % 5) * 8;
+        const w = 11 + (i % 3) * 3;
+        const bTex = createBuildingTexture(i % 3);
+        const bMat = new THREE.MeshStandardMaterial({ map: bTex, roughness: i % 3 === 0 ? 0.25 : 0.78, metalness: i % 3 === 0 ? 0.6 : 0.08 });
         const bldg = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), bMat);
         bldg.position.set(px, h / 2, pz);
         bldg.castShadow = true;
-        trackGroup.add(bldg);
+        bldg.receiveShadow = true;
 
-        const lx = s.x + nx * side * (halfW + 3.0);
-        const lz = s.z + nz * side * (halfW + 3.0);
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 6.2, 6), pillarMat);
-        pole.position.set(lx, 3.1, lz);
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-        bulb.position.set(lx, 6.2, lz);
-        trackGroup.add(pole, bulb);
-      } else {
-        // Clean Countryside: natural varied pine & oak trees + highway guardrails
-        const treeScale = 0.85 + (i % 3) * 0.2;
-        const trunk = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.22 * treeScale, 0.36 * treeScale, 3.2 * treeScale, 7),
-          new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.92 })
+        // Rooftop parapet / penthouse cap
+        const roofTrim = new THREE.Mesh(
+          new THREE.BoxGeometry(w + 0.4, 0.7, w + 0.4),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })
         );
-        trunk.position.set(px, 1.6 * treeScale, pz);
-        trunk.castShadow = true;
-        const pineColors = [0x14532d, 0x166534, 0x15803d];
-        const pineMat = new THREE.MeshStandardMaterial({ color: pineColors[i % 3], roughness: 0.88 });
-        const cone1 = new THREE.Mesh(new THREE.ConeGeometry(3.1 * treeScale, 5.0 * treeScale, 9), pineMat);
-        cone1.position.set(px, 4.4 * treeScale, pz);
-        cone1.castShadow = true;
-        const cone2 = new THREE.Mesh(new THREE.ConeGeometry(2.2 * treeScale, 4.1 * treeScale, 9), pineMat);
-        cone2.position.set(px, 6.8 * treeScale, pz);
-        cone2.castShadow = true;
-        trackGroup.add(trunk, cone1, cone2);
+        roofTrim.position.set(px, h + 0.35, pz);
+        trackGroup.add(bldg, roofTrim);
 
-        // Highway guardrail post + reflector along outer shoulder
+        // Curved-arm streetlamp on sidewalk
+        const lx = s.x + nx * side * (halfW + 2.8);
+        const lz = s.z + nz * side * (halfW + 2.8);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 6.4, 8), pillarMat);
+        pole.position.set(lx, 3.2, lz);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.1, 0.1), pillarMat);
+        arm.position.set(lx - nx * side * 0.65, 6.35, lz - nz * side * 0.65);
+        arm.rotation.y = Math.atan2(nx, nz);
+        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.12, 0.22), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
+        bulb.position.set(lx - nx * side * 1.2, 6.28, lz - nz * side * 1.2);
+        trackGroup.add(pole, arm, bulb);
+      } else {
+        // Real-life Countryside: varied organic spruce/birch trees + highway guardrails + reflector bollards
+        const treeScale = 0.85 + (i % 3) * 0.22;
+        const isBirch = i % 3 === 1;
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.2 * treeScale, 0.34 * treeScale, 3.4 * treeScale, 8),
+          new THREE.MeshStandardMaterial({ color: isBirch ? 0xe2e8f0 : 0x5c3416, roughness: 0.9 })
+        );
+        trunk.position.set(px, 1.7 * treeScale, pz);
+        trunk.castShadow = true;
+        trackGroup.add(trunk);
+
+        if (isBirch) {
+          const leafMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.85 });
+          for (const [ox, oy, oz, r] of [[0, 4.8, 0, 2.3], [-1.1, 4.2, 0.7, 1.7], [1.1, 4.3, -0.6, 1.8]]) {
+            const lf = new THREE.Mesh(new THREE.DodecahedronGeometry(r * treeScale, 1), leafMat);
+            lf.position.set(px + ox * treeScale, oy * treeScale, pz + oz * treeScale);
+            lf.castShadow = true;
+            trackGroup.add(lf);
+          }
+        } else {
+          const pineColors = [0x14532d, 0x166534, 0x15803d];
+          const pineMat = new THREE.MeshStandardMaterial({ color: pineColors[i % 3], roughness: 0.88 });
+          for (let tier = 0; tier < 3; tier++) {
+            const cone = new THREE.Mesh(
+              new THREE.ConeGeometry((3.3 - tier * 0.7) * treeScale, (4.8 - tier * 0.6) * treeScale, 10),
+              pineMat
+            );
+            cone.position.set(px, (4.2 + tier * 2.2) * treeScale, pz);
+            cone.castShadow = true;
+            trackGroup.add(cone);
+          }
+        }
+
+        // Highway guardrail post + steel rail + white/red road bollard
         const gx = s.x + nx * side * (halfW + 1.8);
         const gz = s.z + nz * side * (halfW + 1.8);
         const gAng = Math.atan2(dx, dz);
         const railSeg = new THREE.Mesh(
-          new THREE.BoxGeometry(0.14, 0.32, 6.5),
-          new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.65, roughness: 0.35 })
+          new THREE.BoxGeometry(0.14, 0.32, 7.0),
+          new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.72, roughness: 0.32 })
         );
         railSeg.position.set(gx, 0.65, gz);
         railSeg.rotation.y = gAng;
@@ -545,7 +641,21 @@ window.build3DTrack = function (map, samples) {
           new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 })
         );
         railPost.position.set(gx, 0.42, gz);
-        trackGroup.add(railSeg, railPost);
+
+        // Reflector bollard
+        const bx = s.x + nx * side * (halfW + 0.9);
+        const bz = s.z + nz * side * (halfW + 0.9);
+        const bollard = new THREE.Mesh(
+          new THREE.BoxGeometry(0.12, 0.85, 0.08),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 })
+        );
+        bollard.position.set(bx, 0.42, bz);
+        const refStrip = new THREE.Mesh(
+          new THREE.BoxGeometry(0.13, 0.12, 0.09),
+          new THREE.MeshBasicMaterial({ color: side > 0 ? 0xef4444 : 0xf8fafc })
+        );
+        refStrip.position.set(bx, 0.72, bz);
+        trackGroup.add(railSeg, railPost, bollard, refStrip);
       }
     } else if (map.propType === 'tokyo') {
       const h = 18 + (i % 6) * 8;
