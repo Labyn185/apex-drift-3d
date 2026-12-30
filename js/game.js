@@ -177,7 +177,8 @@
     handbrake: false,
     nitro: false,
     clutch: false,
-    reverse: false
+    reverse: false,
+    cruiseHold: false
   };
 
   const GEARS = ['R', 'N', '1', '2', '3', '4', '5', '6'];
@@ -815,6 +816,17 @@
     }
     if (code === 'KeyV' || code === 'ControlLeft' || code === 'ControlRight') keys.clutch = down;
     if (code === 'KeyX') keys.reverse = down;
+    if (code === 'KeyF') {
+      if (down && !e.repeat && gameState === 'playing' && player.engineOn) {
+        const fx = Math.sin(player.angle);
+        const fz = Math.cos(player.angle);
+        const fVel = player.vx * fx + player.vz * fz;
+        player.cruiseVel = Math.max(0, fVel);
+        player.cruiseOn = true;
+      }
+      keys.cruiseHold = down;
+      if (!down) player.cruiseOn = false;
+    }
     if (code === 'Space') {
       keys.handbrake = down;
       if (gameState === 'playing') e.preventDefault();
@@ -828,21 +840,6 @@
 
     if (down && gameState === 'playing') {
       if (code === 'KeyI') toggleIgnition();
-      if (code === 'KeyF') {
-        const fx = Math.sin(player.angle);
-        const fz = Math.cos(player.angle);
-        const fVel = player.vx * fx + player.vz * fz;
-        if (player.cruiseOn) {
-          player.cruiseOn = false;
-          showToast('Круїз-контроль вимкнено', 1.5);
-        } else if (player.engineOn && fVel > 2) {
-          player.cruiseOn = true;
-          player.cruiseVel = fVel;
-          showToast(`Круїз-контроль: ${Math.round(fVel * 3.6)} км/год`, 1.8);
-        } else {
-          showToast('Наберіть швидкість щоб увімкнути круїз [F]', 1.8);
-        }
-      }
       if (code === 'KeyE') shiftGear(1);
       if (code === 'KeyQ') shiftGear(-1);
       if (code === 'KeyZ') toggleSignal('left');
@@ -1009,13 +1006,15 @@
       }
     }
 
-    // Cancel cruise control if braking, reversing, handbraking, or engine off
-    if (keys.down || keys.reverse || keys.handbrake || !player.engineOn) {
+    // Cancel cruise hold if braking, reversing, handbraking, or engine off
+    if (keys.down || keys.reverse || keys.handbrake || !player.engineOn || !keys.cruiseHold) {
       player.cruiseOn = false;
     }
 
-    // Acceleration / Cruise Control / Braking
-    if (player.engineOn && !keys.clutch && gear !== 'N') {
+    // Acceleration / Hold-F Cruise Control / Braking
+    if (keys.cruiseHold && player.cruiseOn && player.engineOn && !keys.down && !keys.reverse) {
+      forwardVel = player.cruiseVel;
+    } else if (player.engineOn && !keys.clutch && gear !== 'N') {
       const gearTop = Math.min(maxSpd, gearInfo.maxSpd * (1 + (t.engine - 1) * 0.06)) * nitroMult;
       if (gear === 'R') {
         if (keys.up) forwardVel -= accel * 0.9 * dt;
@@ -1023,10 +1022,6 @@
       } else {
         if (keys.up && forwardVel < gearTop) {
           forwardVel = Math.min(gearTop, forwardVel + accel * gearInfo.torque * nitroMult * dt);
-        } else if (player.cruiseOn && !keys.up) {
-          // Maintain locked cruise speed smoothly
-          const diff = player.cruiseVel - forwardVel;
-          forwardVel += THREE.MathUtils.clamp(diff * 3.0, -accel * 0.6, accel * 0.8) * dt;
         }
         if (forwardVel > gearTop) {
           forwardVel -= accel * 1.4 * dt;
