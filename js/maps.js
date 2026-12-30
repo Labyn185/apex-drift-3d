@@ -606,6 +606,55 @@ function createSpeedSignTexture(limitText) {
   return new THREE.CanvasTexture(c);
 }
 
+const SIGN_TEX_CACHE = {};
+function createBillboardTexture(title, sub, bgHex, accentHex) {
+  const key = `${title}|${sub}|${bgHex}|${accentHex}`;
+  if (SIGN_TEX_CACHE[key]) return SIGN_TEX_CACHE[key];
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 248, 120);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 34px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, 128, 48);
+  ctx.fillStyle = accentHex;
+  ctx.font = 'bold 24px sans-serif';
+  ctx.fillText(sub, 128, 92);
+  const tex = new THREE.CanvasTexture(c);
+  SIGN_TEX_CACHE[key] = tex;
+  return tex;
+}
+
+function createChevronTexture() {
+  if (SIGN_TEX_CACHE._chevron) return SIGN_TEX_CACHE._chevron;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#111827';
+  ctx.fillRect(0, 0, 128, 64);
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.moveTo(28, 8);
+  ctx.lineTo(68, 32);
+  ctx.lineTo(28, 56);
+  ctx.lineTo(52, 56);
+  ctx.lineTo(94, 32);
+  ctx.lineTo(52, 8);
+  ctx.closePath();
+  ctx.fill();
+  const tex = new THREE.CanvasTexture(c);
+  SIGN_TEX_CACHE._chevron = tex;
+  return tex;
+}
+
 window.build3DTrack = function (map, samples) {
   const THREE = window.THREE;
   const trackGroup = new THREE.Group();
@@ -726,20 +775,86 @@ window.build3DTrack = function (map, samples) {
   gate.add(pL, pR, topBar);
   trackGroup.add(gate);
 
-  // Dense, realistic Roadside Scenery (110 segments around the track)
-  const propCount = 110;
+  // Dense, realistic Roadside Scenery & Small Details (140 segments around the track)
+  const chevronMat = new THREE.MeshBasicMaterial({ map: createChevronTexture(), side: THREE.DoubleSide });
+  const guardRailMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.72, roughness: 0.32 });
+  const guardPostMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.88 });
+  const redTireMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.75 });
+  const whiteTireMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.75 });
+  const iceCrystalMat = new THREE.MeshStandardMaterial({
+    color: 0x7dd3fc,
+    roughness: 0.18,
+    metalness: 0.35,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.25
+  });
+  const warmWinMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+
+  // Compute 3D Drive-In Car Wash Bay coordinates first so roadside/valley props keep its entry clear
+  const washIdx = Math.floor(n * 0.11);
+  const ws = samples[washIdx];
+  const wn = samples[(washIdx + 1) % n];
+  const wAng = Math.atan2(wn.x - ws.x, wn.z - ws.z);
+  const wnx = Math.cos(wAng);
+  const wnz = -Math.sin(wAng);
+  const washCenterX = ws.x + wnx * (halfW + 3.8);
+  const washCenterZ = ws.z + wnz * (halfW + 3.8);
+
+  const propCount = 140;
   for (let i = 0; i < propCount; i++) {
-    const s = samples[Math.floor((i / propCount) * n)];
+    const sIdx = Math.floor((i / propCount) * n);
+    const s = samples[sIdx];
     const side = i % 2 === 0 ? 1 : -1;
-    const next = samples[(Math.floor((i / propCount) * n) + 1) % n];
+    const prev = samples[(sIdx - 2 + n) % n];
+    const next = samples[(sIdx + 1) % n];
+    const next2 = samples[(sIdx + 3) % n];
     const dx = next.x - s.x;
     const dz = next.z - s.z;
     const len = Math.hypot(dx, dz) || 1;
     const nx = -dz / len;
     const nz = dx / len;
-    const distOut = halfW + 9 + (i % 4) * 7;
+    const segAng = Math.atan2(dx, dz);
+    const distOut = halfW + 8.5 + (i % 4) * 6.8;
     const px = s.x + nx * side * distOut;
     const pz = s.z + nz * side * distOut;
+
+    if (Math.hypot(s.x - washCenterX, s.z - washCenterZ) < halfW + 13) continue;
+
+    // Bend sharpness check for corner chevrons & guardrails
+    const a1 = Math.atan2(s.x - prev.x, s.z - prev.z);
+    const a2 = Math.atan2(next2.x - next.x, next2.z - next.z);
+    let dAng = a2 - a1;
+    while (dAng > Math.PI) dAng -= Math.PI * 2;
+    while (dAng < -Math.PI) dAng += Math.PI * 2;
+    const sharpBend = Math.abs(dAng) > 0.11;
+
+    // Kilometer / shoulder marker bollards every 4th segment on all tracks
+    if (i % 4 === 0) {
+      const mx = s.x + nx * side * (halfW + 1.0);
+      const mz = s.z + nz * side * (halfW + 1.0);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.88, 0.08), whiteTireMat);
+      post.position.set(mx, 0.44, mz);
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.13, 0.14, 0.09),
+        new THREE.MeshBasicMaterial({ color: side > 0 ? 0xef4444 : 0xfacc15 })
+      );
+      strip.position.set(mx, 0.74, mz);
+      trackGroup.add(post, strip);
+    }
+
+    // Chevron bend signs on outer sharp corners
+    if (sharpBend && i % 3 === 0) {
+      const outerSide = dAng > 0 ? -1 : 1;
+      const cx = s.x + nx * outerSide * (halfW + 2.4);
+      const cz = s.z + nz * outerSide * (halfW + 2.4);
+      const cPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6), guardPostMat);
+      cPost.position.set(cx, 1.1, cz);
+      const cPlate = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), chevronMat);
+      cPlate.position.set(cx, 2.1, cz);
+      cPlate.rotation.y = segAng;
+      trackGroup.add(cPost, cPlate);
+    }
 
     if (map.propType === 'city_highway') {
       if (px < 10) {
@@ -759,8 +874,16 @@ window.build3DTrack = function (map, samples) {
           roofTrim.position.set(px, h + 0.35, pz);
           trackGroup.add(bldg, roofTrim);
         } else {
-          // City park trees between buildings
-          trackGroup.add(createRealisticTree(px, pz, 0.85, 'oak'));
+          // City park trees + wooden park bench on sidewalk
+          trackGroup.add(createRealisticTree(px, pz, 0.85, i % 4 === 0 ? 'sakura' : 'oak'));
+          if (i % 5 === 1) {
+            const bx = s.x + nx * side * (halfW + 3.2);
+            const bz = s.z + nz * side * (halfW + 3.2);
+            const bench = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, 0.65), woodMat);
+            bench.position.set(bx, 0.25, bz);
+            bench.rotation.y = segAng;
+            trackGroup.add(bench);
+          }
         }
 
         if (i % 2 === 0) {
@@ -777,40 +900,56 @@ window.build3DTrack = function (map, samples) {
           trackGroup.add(pole, arm, bulb);
         }
       } else {
-        const treeScale = 0.9 + (i % 3) * 0.22;
-        trackGroup.add(createRealisticTree(px, pz, treeScale, i % 3 === 1 ? 'oak' : 'pine'));
+        // Highway outside city: dense woods, power poles, cottages & Gas Station!
+        if (i % 15 === 3) {
+          // Roadside Gas Station (АЗС) canopy + pumps + price pylon
+          const gx = px + nx * side * 3;
+          const gz = pz + nz * side * 3;
+          const canopy = new THREE.Mesh(new THREE.BoxGeometry(11, 0.65, 7), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 }));
+          canopy.position.set(gx, 4.6, gz);
+          canopy.rotation.y = segAng;
+          const canopyTrim = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.25, 7.2), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+          canopyTrim.position.set(gx, 4.95, gz);
+          canopyTrim.rotation.y = segAng;
+          const pump1 = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.8, 0.6), redTireMat);
+          pump1.position.set(gx, 0.9, gz);
+          const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.4, 5.2, 0.45), new THREE.MeshBasicMaterial({ map: createBillboardTexture('АЗС 95/98', 'КАВА • WI-FI', '#0f172a', '#22c55e') }));
+          pylon.position.set(gx + nx * side * -4.5, 2.6, gz + nz * side * -4.5);
+          pylon.rotation.y = segAng;
+          trackGroup.add(canopy, canopyTrim, pump1, pylon);
+        } else if (i % 11 === 5) {
+          // Country cottage with pitched roof & glowing window
+          const house = new THREE.Mesh(new THREE.BoxGeometry(7.5, 4.2, 6.2), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 }));
+          house.position.set(px + nx * side * 3, 2.1, pz + nz * side * 3);
+          const roof = new THREE.Mesh(new THREE.ConeGeometry(5.6, 2.6, 4), new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.8 }));
+          roof.position.set(px + nx * side * 3, 5.4, pz + nz * side * 3);
+          roof.rotation.y = Math.PI / 4;
+          trackGroup.add(house, roof);
+        } else {
+          const treeScale = 0.9 + (i % 3) * 0.24;
+          trackGroup.add(createRealisticTree(px, pz, treeScale, i % 3 === 1 ? 'oak' : 'pine'));
+        }
 
         const gx = s.x + nx * side * (halfW + 1.8);
         const gz = s.z + nz * side * (halfW + 1.8);
-        const gAng = Math.atan2(dx, dz);
-        const railSeg = new THREE.Mesh(
-          new THREE.BoxGeometry(0.14, 0.32, 7.0),
-          new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.72, roughness: 0.32 })
-        );
+        const railSeg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.32, 7.0), guardRailMat);
         railSeg.position.set(gx, 0.65, gz);
-        railSeg.rotation.y = gAng;
-        const railPost = new THREE.Mesh(
-          new THREE.BoxGeometry(0.16, 0.85, 0.16),
-          new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 })
-        );
+        railSeg.rotation.y = segAng;
+        const railPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.85, 0.16), guardPostMat);
         railPost.position.set(gx, 0.42, gz);
-
-        if (i % 2 === 0) {
-          const bx = s.x + nx * side * (halfW + 0.9);
-          const bz = s.z + nz * side * (halfW + 0.9);
-          const bollard = new THREE.Mesh(
-            new THREE.BoxGeometry(0.12, 0.85, 0.08),
-            new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 })
-          );
-          bollard.position.set(bx, 0.42, bz);
-          const refStrip = new THREE.Mesh(
-            new THREE.BoxGeometry(0.13, 0.12, 0.09),
-            new THREE.MeshBasicMaterial({ color: side > 0 ? 0xef4444 : 0xf8fafc })
-          );
-          refStrip.position.set(bx, 0.72, bz);
-          trackGroup.add(bollard, refStrip);
-        }
         trackGroup.add(railSeg, railPost);
+
+        if (i % 6 === 0) {
+          // Wooden utility pole + crossarm
+          const ux = s.x + nx * side * (halfW + 4.8);
+          const uz = s.z + nz * side * (halfW + 4.8);
+          const uPole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 8.2, 6), woodMat);
+          uPole.position.set(ux, 4.1, uz);
+          const uArm = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.12, 0.12), woodMat);
+          uArm.position.set(ux, 7.6, uz);
+          uArm.rotation.y = segAng;
+          trackGroup.add(uPole, uArm);
+        }
       }
     } else if (map.propType === 'tokyo') {
       if (i % 2 === 0) {
@@ -821,20 +960,49 @@ window.build3DTrack = function (map, samples) {
           new THREE.MeshStandardMaterial({ map: createBuildingTexture(i % 2), roughness: 0.4, metalness: 0.5 })
         );
         bldg.position.set(px, h / 2, pz);
+        const roofAc = new THREE.Mesh(new THREE.BoxGeometry(w * 0.45, 1.8, w * 0.45), guardPostMat);
+        roofAc.position.set(px, h + 0.9, pz);
         const neonSign = new THREE.Mesh(
-          new THREE.BoxGeometry(w * 0.65, 1.2, 0.3),
-          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x08d9d6 : 0xff2e63 })
+          new THREE.BoxGeometry(w * 0.65, 1.3, 0.3),
+          new THREE.MeshBasicMaterial({ color: i % 4 === 0 ? 0x08d9d6 : (i % 4 === 2 ? 0xff2e63 : 0xfacc15) })
         );
         neonSign.position.set(px, 6.5, pz + (side > 0 ? -w / 2 - 0.2 : w / 2 + 0.2));
-        trackGroup.add(bldg, neonSign);
+        trackGroup.add(bldg, roofAc, neonSign);
       } else {
+        // Neon street lamps + small roadside sakura & vending kiosks
         const lx = s.x + nx * side * (halfW + 2.4);
         const lz = s.z + nz * side * (halfW + 2.4);
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 6.4, 6), pillarMat);
         pole.position.set(lx, 3.2, lz);
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.15, 0.25), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.3), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
         lamp.position.set(lx, 6.3, lz);
         trackGroup.add(pole, lamp);
+        if (i % 3 === 1) {
+          trackGroup.add(createRealisticTree(px, pz, 0.9, 'sakura'));
+        } else {
+          const kiosk = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.8, 1.8), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45 }));
+          kiosk.position.set(px, 1.4, pz);
+          const kGlow = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.8, 0.2), new THREE.MeshBasicMaterial({ color: 0xff2e63 }));
+          kGlow.position.set(px, 2.3, pz);
+          trackGroup.add(kiosk, kGlow);
+        }
+      }
+      // Overhead Tokyo Neon Express Gantry every 24 segments
+      if (i % 24 === 12) {
+        const gantry = new THREE.Group();
+        gantry.position.set(s.x, 0, s.z);
+        gantry.rotation.y = segAng;
+        const gL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 7.6, 0.6), pillarMat);
+        gL.position.set(-halfW - 1.2, 3.8, 0);
+        const gR = new THREE.Mesh(new THREE.BoxGeometry(0.6, 7.6, 0.6), pillarMat);
+        gR.position.set(halfW + 1.2, 3.8, 0);
+        const gTop = new THREE.Mesh(
+          new THREE.BoxGeometry(map.roadWidth + 2.6, 1.2, 0.6),
+          new THREE.MeshBasicMaterial({ map: createBillboardTexture('TOKYO WANGAN', 'DRIFT ZONE ➔', '#090d16', '#08d9d6') })
+        );
+        gTop.position.set(0, 7.1, 0);
+        gantry.add(gL, gR, gTop);
+        trackGroup.add(gantry);
       }
     } else if (map.propType === 'touge') {
       const kind = i % 5 === 0 ? 'sakura' : (i % 3 === 0 ? 'oak' : 'pine');
@@ -842,13 +1010,28 @@ window.build3DTrack = function (map, samples) {
       if (i % 2 === 0) {
         const gx = s.x + nx * side * (halfW + 1.5);
         const gz = s.z + nz * side * (halfW + 1.5);
-        const railSeg = new THREE.Mesh(
-          new THREE.BoxGeometry(0.14, 0.32, 7.5),
-          new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.35 })
-        );
+        const railSeg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.32, 7.5), guardRailMat);
         railSeg.position.set(gx, 0.65, gz);
-        railSeg.rotation.y = Math.atan2(dx, dz);
+        railSeg.rotation.y = segAng;
         trackGroup.add(railSeg);
+      }
+      // Convex hairpin safety mirror or wooden viewpoint gazebo
+      if (sharpBend && i % 4 === 1) {
+        const mx = s.x + nx * side * (halfW + 2.2);
+        const mz = s.z + nz * side * (halfW + 2.2);
+        const mp = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 6), guardPostMat);
+        mp.position.set(mx, 1.4, mz);
+        const mirrorFace = new THREE.Mesh(new THREE.CircleGeometry(0.42, 12), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+        mirrorFace.position.set(mx, 2.7, mz);
+        mirrorFace.rotation.y = segAng + Math.PI * 0.25;
+        trackGroup.add(mp, mirrorFace);
+      } else if (i % 28 === 7) {
+        const gazBase = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.5, 5.5), woodMat);
+        gazBase.position.set(px + nx * side * 3, 0.25, pz + nz * side * 3);
+        const gazRoof = new THREE.Mesh(new THREE.ConeGeometry(4.4, 2.0, 4), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 }));
+        gazRoof.position.set(px + nx * side * 3, 4.1, pz + nz * side * 3);
+        gazRoof.rotation.y = Math.PI / 4;
+        trackGroup.add(gazBase, gazRoof);
       }
     } else if (map.propType === 'canyon') {
       if (i % 3 !== 0) {
@@ -867,7 +1050,26 @@ window.build3DTrack = function (map, samples) {
         baseLedge.position.set(mx, 0.9, mz);
         trackGroup.add(mesa, baseLedge);
       }
-      // Desert rock boulders along edge
+      // Wooden desert ranch fence or ROUTE 66 billboard + boulders
+      if (i % 5 === 0) {
+        const fx = s.x + nx * side * (halfW + 3.2);
+        const fz = s.z + nz * side * (halfW + 3.2);
+        const fence = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.9, 5.2), woodMat);
+        fence.position.set(fx, 0.45, fz);
+        fence.rotation.y = segAng;
+        trackGroup.add(fence);
+      }
+      if (i % 25 === 10) {
+        const bp = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 4.2, 6), woodMat);
+        bp.position.set(px, 2.1, pz);
+        const board = new THREE.Mesh(
+          new THREE.BoxGeometry(4.8, 2.3, 0.25),
+          new THREE.MeshBasicMaterial({ map: createBillboardTexture('CANYON 66', 'DANGER: DRIFT!', '#451a03', '#f59e0b') })
+        );
+        board.position.set(px, 3.8, pz);
+        board.rotation.y = segAng;
+        trackGroup.add(bp, board);
+      }
       const rock = new THREE.Mesh(
         new THREE.DodecahedronGeometry(1.1 + (i % 3) * 0.5, 0),
         new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.95 })
@@ -876,19 +1078,34 @@ window.build3DTrack = function (map, samples) {
       trackGroup.add(rock);
     } else if (map.propType === 'ice') {
       if (i % 9 === 0) {
-        const lodge = new THREE.Mesh(
-          new THREE.BoxGeometry(10, 5.5, 8),
-          new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 })
-        );
-        lodge.position.set(px + nx * side * 4, 2.75, pz + nz * side * 4);
+        const lx = px + nx * side * 4;
+        const lz = pz + nz * side * 4;
+        const lodge = new THREE.Mesh(new THREE.BoxGeometry(10, 5.5, 8), woodMat);
+        lodge.position.set(lx, 2.75, lz);
         const snowRoof = new THREE.Mesh(
-          new THREE.BoxGeometry(10.8, 0.8, 8.8),
+          new THREE.BoxGeometry(10.8, 0.9, 8.8),
           new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 })
         );
-        snowRoof.position.set(px + nx * side * 4, 5.8, pz + nz * side * 4);
-        trackGroup.add(lodge, snowRoof);
+        snowRoof.position.set(lx, 5.8, lz);
+        const winGlow = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.4, 8.2), warmWinMat);
+        winGlow.position.set(lx, 2.8, lz);
+        trackGroup.add(lodge, snowRoof, winGlow);
+      } else if (i % 4 === 2) {
+        // Faceted glowing ice crystal cluster
+        const cry = new THREE.Mesh(new THREE.ConeGeometry(1.2, 3.8 + (i % 3), 5), iceCrystalMat);
+        cry.position.set(px, 1.6, pz);
+        cry.rotation.z = (side * 0.14);
+        trackGroup.add(cry);
       } else {
         trackGroup.add(createRealisticTree(px, pz, 0.95 + (i % 3) * 0.25, 'snow_pine'));
+      }
+      // Orange alpine slalom poles on snow edge
+      if (i % 3 === 0) {
+        const sx = s.x + nx * side * (halfW + 1.9);
+        const sz = s.z + nz * side * (halfW + 1.9);
+        const slalom = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.0, 6), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+        slalom.position.set(sx, 1.0, sz);
+        trackGroup.add(slalom);
       }
       if (i % 6 === 0) {
         const lx = s.x + nx * side * (halfW + 3.0);
@@ -901,31 +1118,111 @@ window.build3DTrack = function (map, samples) {
         trackGroup.add(pole, lamp);
       }
     } else {
-      if (i % 5 === 0) {
+      // Ebisu Motorsport Circuit: Tire barriers, Floodlight towers, Grandstands, Paddock tents & Woods
+      if (i % 2 === 0) {
+        // Red & White stacked tire wall along outer curb
+        const tx = s.x + nx * side * (halfW + 1.8);
+        const tz = s.z + nz * side * (halfW + 1.8);
+        const tireStack = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.65, 0.65, 1.1, 10),
+          i % 4 === 0 ? redTireMat : whiteTireMat
+        );
+        tireStack.position.set(tx, 0.55, tz);
+        trackGroup.add(tireStack);
+      }
+      if (i % 7 === 0) {
         const stand = new THREE.Mesh(
           new THREE.BoxGeometry(14, 5.5, 6),
           new THREE.MeshStandardMaterial({ map: createBuildingTexture(1), roughness: 0.8 })
         );
         stand.position.set(px + nx * side * 3, 2.75, pz + nz * side * 3);
-        stand.rotation.y = Math.atan2(dx, dz);
+        stand.rotation.y = segAng;
         trackGroup.add(stand);
+      } else if (i % 9 === 4) {
+        // Circuit paddock tent
+        const tent = new THREE.Mesh(new THREE.BoxGeometry(6.5, 3.2, 5.5), new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xef4444 : 0x0ea5e9, roughness: 0.7 }));
+        tent.position.set(px, 1.6, pz);
+        tent.rotation.y = segAng;
+        trackGroup.add(tent);
       } else {
-        trackGroup.add(createRealisticTree(px, pz, 1.0 + (i % 2) * 0.2, i % 3 === 0 ? 'oak' : 'pine'));
+        trackGroup.add(createRealisticTree(px, pz, 1.0 + (i % 2) * 0.25, i % 3 === 0 ? 'oak' : 'pine'));
       }
-      if (i % 3 === 0) {
-        const lx = s.x + nx * side * (halfW + 2.8);
-        const lz = s.z + nz * side * (halfW + 2.8);
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 8.5, 8), pillarMat);
-        pole.position.set(lx, 4.25, lz);
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.45, 0.35), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-        lamp.position.set(lx, 8.5, lz);
-        lamp.rotation.y = Math.atan2(nx, nz);
-        trackGroup.add(pole, lamp);
+      if (i % 5 === 0) {
+        // Tall stadium floodlight tower
+        const lx = s.x + nx * side * (halfW + 4.2);
+        const lz = s.z + nz * side * (halfW + 4.2);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 11.5, 8), pillarMat);
+        pole.position.set(lx, 5.75, lz);
+        const lampHead = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.85, 0.45), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
+        lampHead.position.set(lx, 11.6, lz);
+        lampHead.rotation.y = segAng + Math.PI / 2;
+        trackGroup.add(pole, lampHead);
       }
     }
   }
 
-  // Valley Background Fill (~220 trees, rocks, cacti, city towers filling open terrain out to 230m!)
+  // 3D Drive-In Car Wash Bay (🚿 АВТОМИЙКА 25 🪙) parked neatly off the road shoulder
+  const washGroup = new THREE.Group();
+  washGroup.position.set(washCenterX, 0, washCenterZ);
+  washGroup.rotation.y = wAng;
+
+  const washPad = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.6, 11.5),
+    new THREE.MeshBasicMaterial({ color: 0x08d9d6, transparent: true, opacity: 0.34 })
+  );
+  washPad.rotation.x = -Math.PI / 2;
+  washPad.position.y = 0.045;
+  const washBorder = new THREE.Mesh(
+    new THREE.BoxGeometry(5.8, 0.12, 11.7),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 })
+  );
+  washBorder.position.y = 0.01;
+  washGroup.add(washPad, washBorder);
+
+  const archMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.3 });
+  const washGlowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  for (const sx of [-2.55, 2.55]) {
+    for (const sz of [-2.4, 2.4]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.8, 0.35), archMat);
+      col.position.set(sx, 1.9, sz);
+      washGroup.add(col);
+    }
+    const neonRail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 5.2), washGlowMat);
+    neonRail.position.set(sx, 3.5, 0);
+    washGroup.add(neonRail);
+  }
+  const washRoof = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.45, 5.4), archMat);
+  washRoof.position.set(0, 3.9, 0);
+  const washSign = new THREE.Mesh(
+    new THREE.BoxGeometry(5.3, 1.15, 0.25),
+    new THREE.MeshBasicMaterial({ map: createBillboardTexture('АВТОМИЙКА', '25 🪙 • ЧИСТО!', '#0c4a6e', '#38bdf8') })
+  );
+  washSign.position.set(0, 4.7, -2.55);
+  washSign.rotation.y = Math.PI;
+  const washSignFront = washSign.clone();
+  washSignFront.position.set(0, 4.7, 2.55);
+  washSignFront.rotation.y = 0;
+  washGroup.add(washRoof, washSign, washSignFront);
+
+  // Two spinning vertical blue brush rollers
+  const brushMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.55 });
+  const rollers = [];
+  for (const rx of [-1.75, 1.75]) {
+    const rollerGrp = new THREE.Group();
+    rollerGrp.position.set(rx, 1.55, 0);
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 2.6, 12), brushMat);
+    rollerGrp.add(core);
+    for (let bi = 0; bi < 4; bi++) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.4, 0.1), washGlowMat);
+      fin.rotation.y = (bi / 4) * Math.PI;
+      rollerGrp.add(fin);
+    }
+    washGroup.add(rollerGrp);
+    rollers.push(rollerGrp);
+  }
+  trackGroup.add(washGroup);
+
+  // Valley Background Fill (~440 trees, rocks, cacti, ice crystals, city towers filling open terrain out to 282m!)
   const rockMat = new THREE.MeshStandardMaterial({
     color: map.id === 'canyon' ? 0x9a3412 : (map.id === 'ice' ? 0x94a3b8 : 0x475569),
     roughness: 0.92
@@ -935,9 +1232,9 @@ window.build3DTrack = function (map, samples) {
     roughness: 0.9
   });
 
-  for (let vi = 0; vi < 300; vi++) {
-    // Deterministic golden-angle spiral across the inner valley (<270m, strictly inside mountains)
-    const rad = 26 + Math.sqrt(vi / 300) * 244;
+  for (let vi = 0; vi < 440; vi++) {
+    // Deterministic golden-angle spiral across the inner valley (<282m, strictly inside 300m mountains)
+    const rad = 22 + Math.sqrt(vi / 440) * 260;
     const theta = vi * 2.39996;
     const vx = Math.cos(theta) * rad;
     const vz = Math.sin(theta) * rad;
@@ -948,7 +1245,8 @@ window.build3DTrack = function (map, samples) {
       const d2 = (vx - samples[si].x) ** 2 + (vz - samples[si].z) ** 2;
       if (d2 < minD2) minD2 = d2;
     }
-    if (minD2 < (halfW + 15) ** 2) continue;
+    if (minD2 < (halfW + 14) ** 2) continue;
+    if (Math.hypot(vx - washCenterX, vz - washCenterZ) < 13) continue;
 
     if (map.propType === 'city_highway') {
       if (vx < 5) {
@@ -997,23 +1295,31 @@ window.build3DTrack = function (map, samples) {
         trackGroup.add(createRealisticTree(vx, vz, 0.85 + (vi % 3) * 0.25, 'cactus'));
       }
     } else if (map.propType === 'ice') {
-      if (vi % 6 === 0) {
+      if (vi % 9 === 0) {
+        const cry = new THREE.Mesh(new THREE.ConeGeometry(1.4, 3.8 + (vi % 3), 5), iceCrystalMat);
+        cry.position.set(vx, 1.5, vz);
+        trackGroup.add(cry);
+      } else if (vi % 5 === 0) {
         const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.8 + (vi % 3) * 0.7, 0), rockMat);
         rock.scale.set(1.3, 0.7, 1.1);
         rock.position.set(vx, 0.5, vz);
         trackGroup.add(rock);
       } else {
-        trackGroup.add(createRealisticTree(vx, vz, 0.9 + (vi % 4) * 0.22, 'snow_pine'));
+        trackGroup.add(createRealisticTree(vx, vz, 0.9 + (vi % 4) * 0.24, 'snow_pine'));
       }
     } else if (map.propType === 'touge') {
-      if (vi % 7 === 0) {
+      if (vi % 6 === 0) {
         const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(2.0 + (vi % 3), 0), rockMat);
         rock.scale.set(1.3, 0.7, 1.2);
         rock.position.set(vx, 0.6, vz);
         trackGroup.add(rock);
+      } else if (vi % 5 === 2) {
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3 + (vi % 2) * 0.4, 0), shrubMat);
+        bush.position.set(vx, 0.6, vz);
+        trackGroup.add(bush);
       } else {
         const k = vi % 6 === 0 ? 'sakura' : (vi % 3 === 0 ? 'oak' : 'pine');
-        trackGroup.add(createRealisticTree(vx, vz, 0.95 + (vi % 4) * 0.2, k));
+        trackGroup.add(createRealisticTree(vx, vz, 0.95 + (vi % 4) * 0.22, k));
       }
     } else {
       if (vi % 8 === 0) {
@@ -1198,5 +1504,11 @@ window.build3DTrack = function (map, samples) {
 
   trackGroup.userData.trafficLights = trafficLights;
   trackGroup.userData.pedestrians = pedestrians;
+  trackGroup.userData.carWash = {
+    x: washCenterX,
+    z: washCenterZ,
+    radius: 5.5,
+    rollers
+  };
   return trackGroup;
 };
