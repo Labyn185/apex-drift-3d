@@ -317,6 +317,8 @@
       document.querySelectorAll('.tab-content').forEach((c) => c.classList.remove('active'));
       btn.classList.add('active');
       document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      if (btn.dataset.tab === 'skins') renderSkins();
+      if (btn.dataset.tab === 'tuning') renderTuning();
     });
   });
 
@@ -437,6 +439,7 @@
           saveProfile();
           rebuildPlayerCarMesh();
           renderSkins();
+          renderTuning();
         });
       }
       skinListEl.appendChild(item);
@@ -475,6 +478,7 @@
             window.soundEngine.playBankChime();
             saveProfile();
             renderTuning();
+            renderSkins();
             renderCarDetails();
           }
         });
@@ -793,6 +797,8 @@
     hud.classList.add('hidden');
     finishModal.classList.remove('hidden');
     renderMaps();
+    renderSkins();
+    renderTuning();
   }
 
   function exitToMenu() {
@@ -804,6 +810,8 @@
     menuOverlay.classList.remove('hidden');
     resetPlayer();
     renderMaps();
+    renderSkins();
+    renderTuning();
   }
 
   document.getElementById('startRaceBtn').addEventListener('click', () => startRace(false));
