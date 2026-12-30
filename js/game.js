@@ -112,11 +112,23 @@
       carTuning: {},
       ownedMods: {},
       equippedMods: {},
+      carColors: {},
+      selectedCarId: 'bmw',
+      selectedMapId: 'city_highway',
+      transmissionMode: 'auto',
       records: {}
     };
   }
 
   let profile = loadProfile();
+  if (!profile.carColors) profile.carColors = {};
+  if (!profile.ownedSkins) profile.ownedSkins = ['stock'];
+  if (!profile.equippedSkin) profile.equippedSkin = 'stock';
+  if (!profile.carTuning) profile.carTuning = {};
+  if (!profile.ownedMods) profile.ownedMods = {};
+  if (!profile.equippedMods) profile.equippedMods = {};
+  if (!profile.records) profile.records = {};
+
   function saveProfile() {
     localStorage.setItem('apex_drift_3d_profile', JSON.stringify(profile));
     menuCoinsEl.textContent = profile.coins.toLocaleString('uk-UA');
@@ -130,12 +142,12 @@
     return profile.carTuning[carId];
   }
 
-  // Game State
-  let selectedCar = window.CARS[0];
-  let selectedColor = selectedCar.defaultColor;
-  let selectedMap = window.MAPS[0];
-  let gameMode = 'rules'; // Default to PDD Rules since City+Highway is the first map!
-  let transmissionMode = 'auto'; // 'auto' | 'manual'
+  // Game State (restored from saved profile!)
+  let selectedCar = window.CARS.find((c) => c.id === profile.selectedCarId) || window.CARS[0];
+  let selectedColor = profile.carColors[selectedCar.id] || selectedCar.defaultColor;
+  let selectedMap = window.MAPS.find((m) => m.id === profile.selectedMapId) || window.MAPS[0];
+  let gameMode = selectedMap.id === 'city_highway' ? 'rules' : 'drift';
+  let transmissionMode = profile.transmissionMode || 'auto';
   let gameState = 'menu'; // 'menu' | 'playing' | 'finished'
 
   const CAMERA_MODES = [
@@ -299,7 +311,9 @@
       `;
       card.addEventListener('click', () => {
         selectedCar = car;
-        selectedColor = car.defaultColor;
+        selectedColor = profile.carColors[car.id] || car.defaultColor;
+        profile.selectedCarId = car.id;
+        saveProfile();
         rebuildPlayerCarMesh();
         renderCars();
         renderCarDetails();
@@ -501,6 +515,8 @@
       `;
       card.addEventListener('click', () => {
         selectedMap = map;
+        profile.selectedMapId = map.id;
+        saveProfile();
         if (map.id === 'city_highway' && gameMode !== 'rules') {
           gameMode = 'rules';
           document.querySelectorAll('.mode-btn').forEach((b) => {
@@ -516,10 +532,13 @@
 
   // Transmission mode buttons (Автомат / Механіка)
   document.querySelectorAll('.trans-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.trans === transmissionMode);
     btn.addEventListener('click', () => {
       document.querySelectorAll('.trans-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       transmissionMode = btn.dataset.trans;
+      profile.transmissionMode = transmissionMode;
+      saveProfile();
     });
   });
 
