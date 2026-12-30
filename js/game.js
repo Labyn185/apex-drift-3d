@@ -1177,7 +1177,7 @@
         if (policeWanted) {
           policeChaseTimer -= dt;
           const distToPolice = Math.hypot(player.x - policeCar.mesh.position.x, player.z - policeCar.mesh.position.z);
-          if (distToPolice < 6.0 && policeCar.catchCooldown <= 0) {
+          if (distToPolice < 7.2 && policeCar.catchCooldown <= 0) {
             policeCar.catchCooldown = 4.0;
             policeWanted = false;
             policeBadge.classList.add('hidden');
@@ -1387,6 +1387,15 @@
         const ang = Math.atan2(s1.x - s0.x, s1.z - s0.z);
         const nx = Math.cos(ang);
         const nz = -Math.sin(ang);
+
+        // During pursuit, steer police lane offset smoothly toward the player's lateral position on the road!
+        let desiredOffset = -3.5;
+        if (policeWanted && gameState === 'playing') {
+          const playerLat = (player.x - tx) * nx + (player.z - tz) * nz;
+          desiredOffset = THREE.MathUtils.clamp(playerLat, -8.5, 8.5);
+        }
+        policeCar.offset += (desiredOffset - policeCar.offset) * Math.min(1, 3.0 * dt);
+
         policeCar.mesh.position.set(tx + nx * policeCar.offset, 0, tz + nz * policeCar.offset);
         policeCar.mesh.rotation.y = dirSign >= 0 ? ang : ang + Math.PI;
       }
