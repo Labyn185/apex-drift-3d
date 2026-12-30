@@ -630,6 +630,11 @@ html, body {
   color: #f87171;
 }
 
+.light-pill.yellow {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fbbf24;
+}
+
 .mode-btn {
   display: flex;
   flex-direction: column;
