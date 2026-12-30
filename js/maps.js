@@ -120,9 +120,9 @@ window.MAPS = [
     gripLabel: 'Зчеплення: Лід (Екстрим)',
     gripFactor: 0.62,
     roadWidth: 23,
-    skyColor: 0x0b1f33,
-    fogColor: 0x0b1f33,
-    groundColor: 0xdbeafe,
+    skyColor: 0x93c5fd,
+    fogColor: 0xdbeafe,
+    groundColor: 0xe2e8f0,
     roadColor: 0x254969,
     curbColor: 0x38bdf8,
     accentColor: 0xe0f2fe,
@@ -256,6 +256,7 @@ function createAsphaltBumpTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  BUILDING_TEX_CACHE[styleIdx] = tex;
   return tex;
 }
 
@@ -279,6 +280,7 @@ function createCurbTexture(curbHex, isConcrete) {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  BUILDING_TEX_CACHE[styleIdx] = tex;
   return tex;
 }
 
@@ -303,7 +305,9 @@ function createGroundTexture(groundHex) {
   return tex;
 }
 
+const BUILDING_TEX_CACHE = {};
 function createBuildingTexture(styleIdx) {
+  if (BUILDING_TEX_CACHE[styleIdx]) return BUILDING_TEX_CACHE[styleIdx];
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 512;
@@ -348,6 +352,7 @@ function createBuildingTexture(styleIdx) {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  BUILDING_TEX_CACHE[styleIdx] = tex;
   return tex;
 }
 
@@ -407,6 +412,174 @@ function createSkyDome(topHex, horizonHex, isDay) {
   return new THREE.Mesh(geo, mat);
 }
 
+const TREE_TEX_CACHE = {};
+function getPaintedTreeTexture(kind) {
+  if (TREE_TEX_CACHE[kind]) return TREE_TEX_CACHE[kind];
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 384;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 256, 384);
+
+  if (kind === 'cactus') {
+    ctx.fillStyle = '#15803d';
+    ctx.strokeStyle = '#14532d';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(114, 90, 28, 290, 14);
+    ctx.roundRect(68, 160, 48, 22, 11);
+    ctx.roundRect(68, 115, 22, 65, 11);
+    ctx.roundRect(140, 140, 48, 22, 11);
+    ctx.roundRect(166, 95, 22, 65, 11);
+    ctx.fill();
+    ctx.stroke();
+  } else if (kind === 'oak' || kind === 'sakura') {
+    // Organic trunk & branches
+    ctx.strokeStyle = '#4a2e16';
+    ctx.lineWidth = 18;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(128, 384);
+    ctx.lineTo(128, 210);
+    ctx.lineTo(86, 155);
+    ctx.moveTo(128, 220);
+    ctx.lineTo(172, 162);
+    ctx.stroke();
+
+    const palette =
+      kind === 'sakura'
+        ? ['#be185d', '#ec4899', '#f9a8d4', '#fbcfe8']
+        : ['#14532d', '#166534', '#22c55e', '#4ade80'];
+
+    for (let i = 0; i < 160; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const rad = Math.random() * 88;
+      const px = 128 + Math.cos(a) * rad;
+      const py = 148 + Math.sin(a) * rad * 0.78;
+      const r = 12 + Math.random() * 18;
+      ctx.fillStyle = palette[Math.floor((1 - py / 260) * 3.2) % 4] || palette[1];
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // Realistic Pine / Snow-dusted Spruce (organic jagged needle boughs, NOT a smooth cone!)
+    ctx.fillStyle = '#3f2410';
+    ctx.fillRect(119, 250, 18, 134);
+
+    const isSnow = kind === 'snow_pine';
+    const baseDark = isSnow ? '#0f2e22' : '#0f3d23';
+    const midGreen = isSnow ? '#1a4a37' : '#14532d';
+    const hiGreen = isSnow ? '#cbd5e1' : '#1e7b41';
+
+    for (let row = 0; row < 18; row++) {
+      const t = row / 17;
+      const y = 32 + t * 290;
+      const halfSpan = 14 + t * 92;
+      const branches = 5 + Math.floor(t * 7);
+      for (let b = 0; b < branches; b++) {
+        const bx = 128 + (b / (branches - 1 || 1) - 0.5) * 2 * halfSpan + (Math.random() - 0.5) * 14;
+        const by = y + (Math.random() - 0.5) * 14;
+        const br = 12 + t * 14;
+        ctx.fillStyle = Math.random() > 0.45 ? baseDark : midGreen;
+        ctx.beginPath();
+        ctx.ellipse(bx, by, br, br * 0.55, (bx - 128) * 0.008, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (isSnow ? Math.random() > 0.42 : Math.random() > 0.68) {
+          ctx.fillStyle = isSnow ? '#f1f5f9' : hiGreen;
+          ctx.beginPath();
+          ctx.ellipse(bx, by - 4, br * 0.68, br * 0.3, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  TREE_TEX_CACHE[kind] = tex;
+  return tex;
+}
+
+function createRealisticTree(x, z, scale, kind) {
+  const tex = getPaintedTreeTexture(kind);
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    alphaTest: 0.42,
+    side: THREE.DoubleSide,
+    roughness: 0.88
+  });
+  const h = (kind === 'cactus' ? 5.5 : 10.5) * scale;
+  const w = (kind === 'cactus' ? 3.5 : 7.2) * scale;
+  const geo = new THREE.PlaneGeometry(w, h);
+  const grp = new THREE.Group();
+  const p1 = new THREE.Mesh(geo, mat);
+  p1.position.y = h / 2;
+  p1.castShadow = true;
+  const p2 = new THREE.Mesh(geo, mat);
+  p2.position.y = h / 2;
+  p2.rotation.y = Math.PI / 2;
+  p2.castShadow = true;
+  grp.add(p1, p2);
+  grp.position.set(x, 0, z);
+  grp.rotation.y = (x + z) * 0.13;
+  return grp;
+}
+
+function createMountainRing(map) {
+  // Sculpted continuous 3D mountain range around the map (zero single-cone spikes!)
+  const radialSegs = 12;
+  const thetaSegs = 96;
+  const innerR = 265;
+  const outerR = 680;
+  const geo = new THREE.RingGeometry(innerR, outerR, thetaSegs, radialSegs);
+  geo.rotateX(-Math.PI / 2);
+
+  const pos = geo.attributes.position;
+  const colors = [];
+  const lowCol = new THREE.Color(
+    map.id === 'ice' ? 0xcbd5e1 : (map.id === 'canyon' ? 0x7c2d12 : (map.id === 'tokyo' ? 0x0f172a : 0x1e3f24))
+  );
+  const midCol = new THREE.Color(
+    map.id === 'ice' ? 0x64748b : (map.id === 'canyon' ? 0xb45309 : (map.id === 'tokyo' ? 0x1e293b : 0x3f4e4f))
+  );
+  const peakCol = new THREE.Color(
+    map.id === 'ice' ? 0xf8fafc : (map.id === 'canyon' ? 0xd97706 : (map.id === 'touge' ? 0xe2e8f0 : 0x64748b))
+  );
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    const t = Math.max(0, Math.min(1, (r - innerR) / (outerR - innerR)));
+    const ang = Math.atan2(z, x);
+
+    const ridge1 = Math.abs(Math.sin(ang * 5.0 + r * 0.008));
+    const ridge2 = Math.sin(ang * 13.0 - r * 0.015) * 0.35 + 0.35;
+    const ridge3 = Math.cos(ang * 23.0 + r * 0.025) * 0.15 + 0.15;
+    const env = Math.sin(t * Math.PI); // rises smoothly from innerR and slopes down at outerR
+    const maxH = map.id === 'canyon' ? 88 : (map.id === 'ice' || map.id === 'touge' ? 115 : 65);
+    const y = env * (ridge1 * 0.65 + ridge2 * 0.25 + ridge3 * 0.1) * maxH;
+    pos.setY(i, y - 0.5);
+
+    const c = new THREE.Color();
+    const hNorm = Math.min(1, y / (maxH * 0.72));
+    if (hNorm < 0.45) c.copy(lowCol).lerp(midCol, hNorm / 0.45);
+    else c.copy(midCol).lerp(peakCol, (hNorm - 0.45) / 0.55);
+    colors.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.92,
+    metalness: 0.04,
+    flatShading: false
+  });
+  return new THREE.Mesh(geo, mat);
+}
+
 function createSpeedSignTexture(limitText) {
   const c = document.createElement('canvas');
   c.width = 128;
@@ -431,11 +604,12 @@ window.build3DTrack = function (map, samples) {
   const THREE = window.THREE;
   const trackGroup = new THREE.Group();
 
-  // Atmospheric Sky Dome
+  // Atmospheric Sky Dome + Sculpted Mountain Range around all maps
   const isDay = map.id === 'city_highway';
-  const skyTop = isDay ? '#1d6fb8' : (map.id === 'canyon' ? '#7c2d12' : '#050814');
-  const skyHorizon = isDay ? '#7cc4fa' : '#' + new THREE.Color(map.skyColor).getHexString();
-  trackGroup.add(createSkyDome(skyTop, skyHorizon, isDay));
+  const skyTop = isDay ? '#1d6fb8' : (map.id === 'canyon' ? '#9a3412' : (map.id === 'ice' ? '#1e3a5f' : '#050814'));
+  const skyHorizon = isDay ? '#7cc4fa' : (map.id === 'canyon' ? '#f59e0b' : (map.id === 'ice' ? '#93c5fd' : '#' + new THREE.Color(map.skyColor).getHexString()));
+  trackGroup.add(createSkyDome(skyTop, skyHorizon, isDay || map.id === 'ice' || map.id === 'canyon'));
+  trackGroup.add(createMountainRing(map));
 
   // Textured Ground plane
   const groundGeo = new THREE.PlaneGeometry(1800, 1800);
@@ -546,8 +720,8 @@ window.build3DTrack = function (map, samples) {
   gate.add(pL, pR, topBar);
   trackGroup.add(gate);
 
-  // Clean, realistic Scenery Props (50% cleaner, natural spacing without clutter)
-  const propCount = 28;
+  // Dense, realistic Scenery Props (no cone trees anywhere!)
+  const propCount = 44;
   for (let i = 0; i < propCount; i++) {
     const s = samples[Math.floor((i / propCount) * n)];
     const side = i % 2 === 0 ? 1 : -1;
@@ -594,38 +768,9 @@ window.build3DTrack = function (map, samples) {
         bulb.rotation.y = Math.atan2(nx, nz);
         trackGroup.add(pole, arm, bulb);
       } else {
-        // Real-life Countryside: varied organic spruce/birch trees + highway guardrails + reflector bollards
-        const treeScale = 0.85 + (i % 3) * 0.22;
-        const isBirch = i % 3 === 1;
-        const trunk = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.2 * treeScale, 0.34 * treeScale, 3.4 * treeScale, 8),
-          new THREE.MeshStandardMaterial({ color: isBirch ? 0xe2e8f0 : 0x5c3416, roughness: 0.9 })
-        );
-        trunk.position.set(px, 1.7 * treeScale, pz);
-        trunk.castShadow = true;
-        trackGroup.add(trunk);
-
-        if (isBirch) {
-          const leafMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.85 });
-          for (const [ox, oy, oz, r] of [[0, 4.8, 0, 2.3], [-1.1, 4.2, 0.7, 1.7], [1.1, 4.3, -0.6, 1.8]]) {
-            const lf = new THREE.Mesh(new THREE.DodecahedronGeometry(r * treeScale, 1), leafMat);
-            lf.position.set(px + ox * treeScale, oy * treeScale, pz + oz * treeScale);
-            lf.castShadow = true;
-            trackGroup.add(lf);
-          }
-        } else {
-          const pineColors = [0x14532d, 0x166534, 0x15803d];
-          const pineMat = new THREE.MeshStandardMaterial({ color: pineColors[i % 3], roughness: 0.88 });
-          for (let tier = 0; tier < 3; tier++) {
-            const cone = new THREE.Mesh(
-              new THREE.ConeGeometry((3.3 - tier * 0.7) * treeScale, (4.8 - tier * 0.6) * treeScale, 10),
-              pineMat
-            );
-            cone.position.set(px, (4.2 + tier * 2.2) * treeScale, pz);
-            cone.castShadow = true;
-            trackGroup.add(cone);
-          }
-        }
+        // Real-life Countryside: realistic painted pine/oak trees + highway guardrails + reflector bollards
+        const treeScale = 0.9 + (i % 3) * 0.2;
+        trackGroup.add(createRealisticTree(px, pz, treeScale, i % 3 === 1 ? 'oak' : 'pine'));
 
         // Highway guardrail post + steel rail + white/red road bollard
         const gx = s.x + nx * side * (halfW + 1.8);
@@ -659,41 +804,98 @@ window.build3DTrack = function (map, samples) {
         trackGroup.add(railSeg, railPost, bollard, refStrip);
       }
     } else if (map.propType === 'tokyo') {
-      const h = 18 + (i % 6) * 8;
-      const bMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.45, roughness: 0.45 });
-      const bldg = new THREE.Mesh(new THREE.BoxGeometry(10, h, 10), bMat);
+      // Detailed illuminated Tokyo skyscrapers + streetlamps
+      const h = 22 + (i % 6) * 9;
+      const w = 11 + (i % 3) * 3;
+      const bldg = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, w),
+        new THREE.MeshStandardMaterial({ map: createBuildingTexture(i % 2), roughness: 0.4, metalness: 0.5 })
+      );
       bldg.position.set(px, h / 2, pz);
-      trackGroup.add(bldg);
+      bldg.castShadow = true;
+      const neonSign = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.65, 1.2, 0.3),
+        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x08d9d6 : 0xff2e63 })
+      );
+      neonSign.position.set(px, 6.5, pz + (side > 0 ? -w / 2 - 0.2 : w / 2 + 0.2));
+      trackGroup.add(bldg, neonSign);
     } else if (map.propType === 'touge') {
-      const tree = new THREE.Mesh(
-        new THREE.ConeGeometry(3.0, 10, 7),
-        new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.9 })
+      // Japanese Mountain Pass: realistic pines, sakura trees & steel guardrails
+      const kind = i % 4 === 0 ? 'sakura' : 'pine';
+      trackGroup.add(createRealisticTree(px, pz, 1.0 + (i % 3) * 0.2, kind));
+      const gx = s.x + nx * side * (halfW + 1.6);
+      const gz = s.z + nz * side * (halfW + 1.6);
+      const railSeg = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.32, 6.5),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.35 })
       );
-      tree.position.set(px, 5, pz);
-      trackGroup.add(tree);
+      railSeg.position.set(gx, 0.65, gz);
+      railSeg.rotation.y = Math.atan2(dx, dz);
+      trackGroup.add(railSeg);
     } else if (map.propType === 'canyon') {
-      const h = 7 + (i % 4) * 4;
-      const rock = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(4.0, 0),
-        new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.95 })
-      );
-      rock.scale.set(1.2, h / 6, 1.2);
-      rock.position.set(px, h / 2 - 1, pz);
-      trackGroup.add(rock);
+      // Desert Canyon: stratified rock boulders + saguaro cacti
+      if (i % 2 === 0) {
+        trackGroup.add(createRealisticTree(px, pz, 0.9 + (i % 3) * 0.2, 'cactus'));
+      } else {
+        const h = 7 + (i % 4) * 5;
+        const mesa = new THREE.Mesh(
+          new THREE.CylinderGeometry(4.5, 6.5, h, 7),
+          new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.95 })
+        );
+        mesa.position.set(px + nx * side * 6, h / 2 - 0.5, pz + nz * side * 6);
+        mesa.castShadow = true;
+        trackGroup.add(mesa);
+      }
     } else if (map.propType === 'ice') {
-      const crystal = new THREE.Mesh(
-        new THREE.ConeGeometry(3.0, 10, 5),
-        new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.25, metalness: 0.25 })
-      );
-      crystal.position.set(px, 5, pz);
-      trackGroup.add(crystal);
+      // Arctic Ice Ring: snow-dusted realistic spruce trees + wooden alpine lodges & floodlights!
+      if (i % 6 === 0) {
+        // Wooden Alpine Lodge
+        const lodge = new THREE.Mesh(
+          new THREE.BoxGeometry(10, 5.5, 8),
+          new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 })
+        );
+        lodge.position.set(px + nx * side * 4, 2.75, pz + nz * side * 4);
+        const snowRoof = new THREE.Mesh(
+          new THREE.BoxGeometry(10.8, 0.8, 8.8),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 })
+        );
+        snowRoof.position.set(px + nx * side * 4, 5.8, pz + nz * side * 4);
+        trackGroup.add(lodge, snowRoof);
+      } else {
+        trackGroup.add(createRealisticTree(px, pz, 0.95 + (i % 3) * 0.22, 'snow_pine'));
+      }
+      // Stadium floodlight pole
+      if (i % 4 === 0) {
+        const lx = s.x + nx * side * (halfW + 3.0);
+        const lz = s.z + nz * side * (halfW + 3.0);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 8.5, 8), pillarMat);
+        pole.position.set(lx, 4.25, lz);
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 0.4), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+        lamp.position.set(lx, 8.5, lz);
+        lamp.rotation.y = Math.atan2(nx, nz);
+        trackGroup.add(pole, lamp);
+      }
     } else {
-      const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.22, 0.22, 8.5, 8),
-        new THREE.MeshStandardMaterial({ color: 0x475569 })
-      );
-      pole.position.set(px, 4.25, pz);
-      trackGroup.add(pole);
+      // Ebisu Drift Park: grandstands, pit garages, floodlights & trees
+      if (i % 3 === 0) {
+        const stand = new THREE.Mesh(
+          new THREE.BoxGeometry(14, 5.5, 6),
+          new THREE.MeshStandardMaterial({ map: createBuildingTexture(1), roughness: 0.8 })
+        );
+        stand.position.set(px + nx * side * 3, 2.75, pz + nz * side * 3);
+        stand.rotation.y = Math.atan2(dx, dz);
+        trackGroup.add(stand);
+      } else {
+        trackGroup.add(createRealisticTree(px, pz, 1.0, 'pine'));
+      }
+      const lx = s.x + nx * side * (halfW + 2.8);
+      const lz = s.z + nz * side * (halfW + 2.8);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 8.5, 8), pillarMat);
+      pole.position.set(lx, 4.25, lz);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.45, 0.35), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      lamp.position.set(lx, 8.5, lz);
+      lamp.rotation.y = Math.atan2(nx, nz);
+      trackGroup.add(pole, lamp);
     }
   }
 
