@@ -692,22 +692,50 @@ window.build3DTrack = function (map, samples) {
   const curbIndices = [];
 
   let accumDist = 0;
+  let prevRoadL = null;
+  let prevRoadR = null;
+  let prevCurbL = null;
+  let prevCurbR = null;
+
+  function clampInnerEdge(currPt, prevPt, fwdX, fwdZ) {
+    if (!prevPt) return currPt;
+    const vx = currPt.x - prevPt.x;
+    const vz = currPt.z - prevPt.z;
+    // Prevent bow-tie self-intersection on tight inside hairpins
+    if (vx * fwdX + vz * fwdZ < 0.08) {
+      return { x: prevPt.x + fwdX * 0.08, z: prevPt.z + fwdZ * 0.08 };
+    }
+    return currPt;
+  }
+
   for (let i = 0; i <= n; i++) {
     const curr = samples[i % n];
     const next = samples[(i + 1) % n];
     const dx = next.x - curr.x;
     const dz = next.z - curr.z;
     const len = Math.hypot(dx, dz) || 1;
+    const fwdX = dx / len;
+    const fwdZ = dz / len;
     const nx = -dz / len;
     const nz = dx / len;
 
-    roadVerts.push(curr.x - nx * halfW, 0.02, curr.z - nz * halfW);
-    roadVerts.push(curr.x + nx * halfW, 0.02, curr.z + nz * halfW);
+    const rL = clampInnerEdge({ x: curr.x - nx * halfW, z: curr.z - nz * halfW }, prevRoadL, fwdX, fwdZ);
+    const rR = clampInnerEdge({ x: curr.x + nx * halfW, z: curr.z + nz * halfW }, prevRoadR, fwdX, fwdZ);
+    const cL = clampInnerEdge({ x: curr.x - nx * curbW, z: curr.z - nz * curbW }, prevCurbL, fwdX, fwdZ);
+    const cR = clampInnerEdge({ x: curr.x + nx * curbW, z: curr.z + nz * curbW }, prevCurbR, fwdX, fwdZ);
+
+    roadVerts.push(rL.x, 0.02, rL.z);
+    roadVerts.push(rR.x, 0.02, rR.z);
     roadUVs.push(0, accumDist * 0.05, 1, accumDist * 0.05);
 
-    curbVerts.push(curr.x - nx * curbW, 0.0, curr.z - nz * curbW);
-    curbVerts.push(curr.x + nx * curbW, 0.0, curr.z + nz * curbW);
+    curbVerts.push(cL.x, 0.0, cL.z);
+    curbVerts.push(cR.x, 0.0, cR.z);
     curbUVs.push(0, accumDist * 0.2, 1, accumDist * 0.2);
+
+    prevRoadL = rL;
+    prevRoadR = rR;
+    prevCurbL = cL;
+    prevCurbR = cR;
 
     accumDist += len;
 
@@ -791,16 +819,6 @@ window.build3DTrack = function (map, samples) {
   });
   const warmWinMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
 
-  // Compute 3D Drive-In Car Wash Bay coordinates first so roadside/valley props keep its entry clear
-  const washIdx = Math.floor(n * 0.11);
-  const ws = samples[washIdx];
-  const wn = samples[(washIdx + 1) % n];
-  const wAng = Math.atan2(wn.x - ws.x, wn.z - ws.z);
-  const wnx = Math.cos(wAng);
-  const wnz = -Math.sin(wAng);
-  const washCenterX = ws.x + wnx * (halfW + 3.8);
-  const washCenterZ = ws.z + wnz * (halfW + 3.8);
-
   function isClearOfTrack(x, z, minDist) {
     const minD2 = minDist * minDist;
     for (let si = 0; si < n; si++) {
@@ -809,6 +827,35 @@ window.build3DTrack = function (map, samples) {
       if (dx * dx + dz * dz < minD2) return false;
     }
     return true;
+  }
+
+  // Compute 3D Drive-In Car Wash Bay coordinates first so roadside/valley props keep its entry clear
+  let washIdx = Math.floor(n * 0.11);
+  let ws = samples[washIdx];
+  let wn = samples[(washIdx + 1) % n];
+  let wAng = Math.atan2(wn.x - ws.x, wn.z - ws.z);
+  let wnx = Math.cos(wAng);
+  let wnz = -Math.sin(wAng);
+  let washCenterX = ws.x + wnx * (halfW + 3.8);
+  let washCenterZ = ws.z + wnz * (halfW + 3.8);
+  for (let shift = 0; shift < 25; shift++) {
+    const tryIdx = (Math.floor(n * 0.11) + shift) % n;
+    const sTry = samples[tryIdx];
+    const nTry = samples[(tryIdx + 1) % n];
+    const aTry = Math.atan2(nTry.x - sTry.x, nTry.z - sTry.z);
+    const tx = sTry.x + Math.cos(aTry) * (halfW + 3.8);
+    const tz = sTry.z - Math.sin(aTry) * (halfW + 3.8);
+    if (isClearOfTrack(tx, tz, halfW + 2.0)) {
+      washIdx = tryIdx;
+      ws = sTry;
+      wn = nTry;
+      wAng = aTry;
+      wnx = Math.cos(aTry);
+      wnz = -Math.sin(aTry);
+      washCenterX = tx;
+      washCenterZ = tz;
+      break;
+    }
   }
 
   const propCount = 140;
@@ -1019,20 +1066,26 @@ window.build3DTrack = function (map, samples) {
         }
       }
       if (i % 24 === 12) {
-        const gantry = new THREE.Group();
-        gantry.position.set(s.x, 0, s.z);
-        gantry.rotation.y = segAng;
-        const gL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 7.6, 0.6), pillarMat);
-        gL.position.set(-halfW - 1.2, 3.8, 0);
-        const gR = new THREE.Mesh(new THREE.BoxGeometry(0.6, 7.6, 0.6), pillarMat);
-        gR.position.set(halfW + 1.2, 3.8, 0);
-        const gTop = new THREE.Mesh(
-          new THREE.BoxGeometry(map.roadWidth + 2.6, 1.2, 0.6),
-          new THREE.MeshBasicMaterial({ map: createBillboardTexture('TOKYO WANGAN', 'DRIFT ZONE ➔', '#090d16', '#08d9d6') })
-        );
-        gTop.position.set(0, 7.1, 0);
-        gantry.add(gL, gR, gTop);
-        trackGroup.add(gantry);
+        const pLx = s.x - nx * (halfW + 1.2);
+        const pLz = s.z - nz * (halfW + 1.2);
+        const pRx = s.x + nx * (halfW + 1.2);
+        const pRz = s.z + nz * (halfW + 1.2);
+        if (isClearOfTrack(pLx, pLz, halfW + 0.6) && isClearOfTrack(pRx, pRz, halfW + 0.6)) {
+          const gantry = new THREE.Group();
+          gantry.position.set(s.x, 0, s.z);
+          gantry.rotation.y = segAng;
+          const gL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 7.6, 0.6), pillarMat);
+          gL.position.set(-halfW - 1.2, 3.8, 0);
+          const gR = new THREE.Mesh(new THREE.BoxGeometry(0.6, 7.6, 0.6), pillarMat);
+          gR.position.set(halfW + 1.2, 3.8, 0);
+          const gTop = new THREE.Mesh(
+            new THREE.BoxGeometry(map.roadWidth + 2.6, 1.2, 0.6),
+            new THREE.MeshBasicMaterial({ map: createBillboardTexture('TOKYO WANGAN', 'DRIFT ZONE ➔', '#090d16', '#08d9d6') })
+          );
+          gTop.position.set(0, 7.1, 0);
+          gantry.add(gL, gR, gTop);
+          trackGroup.add(gantry);
+        }
       }
     } else if (map.propType === 'touge') {
       if (propClear) {
