@@ -92,6 +92,7 @@
   const rulesZoneBadge = document.getElementById('rulesZoneBadge');
   const rulesSpeedLimit = document.getElementById('rulesSpeedLimit');
   const rulesLightStatus = document.getElementById('rulesLightStatus');
+  const policeBadge = document.getElementById('policeBadge');
 
   const finalScoreEl = document.getElementById('finalScore');
   const finalCoinsEarnedEl = document.getElementById('finalCoinsEarned');
@@ -134,6 +135,7 @@
   let selectedColor = selectedCar.defaultColor;
   let selectedMap = window.MAPS[0];
   let gameMode = 'rules'; // Default to PDD Rules since City+Highway is the first map!
+  let transmissionMode = 'auto'; // 'auto' | 'manual'
   let gameState = 'menu'; // 'menu' | 'playing' | 'finished'
 
   const CAMERA_MODES = [
@@ -147,6 +149,10 @@
   let trackSamples = [];
   let playerCarMesh = null;
   let aiRivals = [];
+  let policeCar = null;
+  let policeWanted = false;
+  let policeChaseTimer = 0;
+  let policeLightTimer = 0;
   let smokeParticles = [];
   let skidMeshes = [];
 
@@ -207,12 +213,18 @@
     }
   }
 
-  function applyFine(msg, speakText) {
+  function triggerViolation(msg, speakText) {
     if (fineCooldown > 0) return;
     fineCooldown = 3.5;
-    profile.coins = Math.max(0, profile.coins - 5);
-    saveProfile();
-    showToast(`${msg} (-5 🪙)`, 2.8, speakText);
+    if (!policeWanted) {
+      policeWanted = true;
+      policeChaseTimer = 14;
+      policeBadge.classList.remove('hidden');
+      showToast(`${msg} 🚓 Поліція виїхала!`, 2.8, `${speakText}. За вами виїхала поліція`);
+    } else {
+      policeChaseTimer = 14;
+      showToast(`${msg} 🚓 Погоня триває!`, 2.4, speakText);
+    }
   }
 
   let totalScore = 0;
@@ -485,6 +497,15 @@
     }
   }
 
+  // Transmission mode buttons (Автомат / Механіка)
+  document.querySelectorAll('.trans-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.trans-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      transmissionMode = btn.dataset.trans;
+    });
+  });
+
   // Mode buttons
   document.querySelectorAll('.mode-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -536,6 +557,10 @@
   function loadTrack(map) {
     if (trackGroup) scene.remove(trackGroup);
     for (const r of aiRivals) scene.remove(r.mesh);
+    if (policeCar) {
+      scene.remove(policeCar.mesh);
+      policeCar = null;
+    }
     clearEffects();
 
     scene.background = new THREE.Color(map.skyColor);
@@ -545,7 +570,7 @@
     trackGroup = window.build3DTrack(map, trackSamples);
     scene.add(trackGroup);
 
-    // Spawn AI cars: 6 rule-obeying traffic cars on City+Highway, 2 drift rivals on other tracks
+    // Spawn AI cars: 6 rule-obeying traffic cars + 1 Police car on City+Highway
     if (map.id === 'city_highway') {
       const colors = ['#94a3b8', '#dc2626', '#f8fafc', '#1d4ed8', '#f59e0b', '#22c55e'];
       const offsets = [-4.2, 4.2, -4.5, 4.5, -4.0, 4.0];
@@ -557,6 +582,15 @@
         hitCooldown: 0,
         mesh: window.build3DCar(window.CARS[i % window.CARS.length], colors[i], 'stock', {})
       }));
+
+      policeCar = {
+        idx: Math.floor(trackSamples.length * 0.88),
+        offset: -3.5,
+        curSpeed: 13.0,
+        catchCooldown: 0,
+        mesh: window.build3DCar(window.CARS[0], '#111827', 'stock', { isPolice: true })
+      };
+      scene.add(policeCar.mesh);
     } else {
       aiRivals = [
         {
@@ -613,6 +647,9 @@
     lapMaxIdx = 0;
     fineCooldown = 0;
     offRoadCooldown = 0;
+    policeWanted = false;
+    policeChaseTimer = 0;
+    policeBadge.classList.add('hidden');
 
     if (playerCarMesh) {
       playerCarMesh.position.set(player.x, 0, player.z);
@@ -863,12 +900,19 @@
       player.nitro = Math.min(100, player.nitro + (player.isDrifting ? 15 : 5) * nitroRegen * dt);
     }
 
-    // Auto-start engine if player presses W/X while engine is off (easy driving!)
-    if ((keys.up || keys.reverse) && !player.engineOn) {
-      player.engineOn = true;
-      player.stalled = false;
-      player.rpm = 1000;
-      if (GEARS[player.gearIdx] === 'N') player.gearIdx = 2; // auto-engage 1st gear
+    if (transmissionMode === 'auto') {
+      // Automatic mode: auto-starts engine and auto-shifts 1..6 (never stalls)
+      if ((keys.up || keys.reverse) && !player.engineOn) {
+        player.engineOn = true;
+        player.stalled = false;
+        player.rpm = 1000;
+        if (GEARS[player.gearIdx] === 'N') player.gearIdx = 2;
+      }
+    } else {
+      // Manual mode: must start engine with [I] and shift with [V] + [E]/[Q]
+      if ((keys.up || keys.reverse) && !player.engineOn && toastTimer <= 0) {
+        showToast('Двигун вимкнено! Натисніть [I] щоб завести', 2.0, 'Спочатку заведіть двигун');
+      }
     }
 
     const gear = GEARS[player.gearIdx];
@@ -883,20 +927,29 @@
     } else if (!player.engineOn) {
       player.rpm = Math.max(0, player.rpm - 2500 * dt);
     } else if (gear === 'N' || keys.clutch) {
-      // Free-revving in Neutral or with Clutch depressed
       const targetRpm = keys.up ? 7600 : 900;
       player.rpm += (targetRpm - player.rpm) * Math.min(1, 6 * dt);
     } else {
-      // Engaged in gear: smooth RPM + automatic upshift/downshift assist (no stalling!)
       const speedRatioInGear = Math.min(1.15, Math.abs(forwardVel) / (gearInfo.maxSpd || 1));
       const wheelRpm = 900 + speedRatioInGear * 6700;
       player.rpm += (wheelRpm - player.rpm) * Math.min(1, 8 * dt);
 
-      const curKmh = Math.abs(forwardVel) * 3.6;
-      if (keys.up && player.gearIdx >= 2 && player.gearIdx < 7 && curKmh > gearInfo.maxSpd * 3.4) {
-        player.gearIdx++;
-      } else if (player.gearIdx > 2 && curKmh < GEAR_RATIOS[GEARS[player.gearIdx - 1]].maxSpd * 2.6) {
-        player.gearIdx--;
+      if (transmissionMode === 'auto') {
+        const curKmh = Math.abs(forwardVel) * 3.6;
+        if (keys.up && player.gearIdx >= 2 && player.gearIdx < 7 && curKmh > gearInfo.maxSpd * 3.4) {
+          player.gearIdx++;
+        } else if (player.gearIdx > 2 && curKmh < GEAR_RATIOS[GEARS[player.gearIdx - 1]].maxSpd * 2.6) {
+          player.gearIdx--;
+        }
+      } else {
+        // Manual stall check
+        const highGearLaunch = (gear === '3' || gear === '4' || gear === '5' || gear === '6') && Math.abs(forwardVel) < 4;
+        if ((Math.abs(forwardVel) < 2.2 && !keys.up) || highGearLaunch) {
+          player.engineOn = false;
+          player.stalled = true;
+          player.rpm = 0;
+          showToast('Двигун заглох! Натисніть [I], тримайте [V] і додайте газ [W]', 2.8);
+        }
       }
     }
 
@@ -944,21 +997,23 @@
       if (toastTimer <= 0) hudAlertToast.classList.add('hidden');
     }
 
-    // Easy, smooth steering with natural auto-centering (A/Left = left, D/Right = right)
+    // Natural Ackermann Bicycle Steering (A/Left = left, D/Right = right)
     const steerInput = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
     if (steerInput !== 0) {
-      player.steer = THREE.MathUtils.clamp(player.steer + steerInput * 2.8 * dt, -1, 1);
+      player.steer = THREE.MathUtils.clamp(player.steer + steerInput * 3.2 * dt, -1, 1);
     } else {
-      player.steer *= Math.exp(-8.0 * dt);
+      player.steer *= Math.exp(-7.5 * dt);
       if (Math.abs(player.steer) < 0.01) player.steer = 0;
     }
 
     const curSpd = Math.hypot(player.vx, player.vz);
-    const speedFactor = Math.min(1, curSpd / 5);
-    const highSpeedDamp = 1 / (1 + curSpd * 0.022);
-    const reverseSign = forwardVel >= -1 ? 1 : -1;
-    const driftTurnBoost = keys.handbrake ? 1.25 : 1.0;
-    player.angle += player.steer * (turnSpd * 0.72) * speedFactor * highSpeedDamp * reverseSign * driftTurnBoost * dt;
+    const maxSteerAngle = THREE.MathUtils.lerp(0.52, 0.22, Math.min(1, curSpd / 55));
+    const steerRad = player.steer * maxSteerAngle;
+    const wheelbase = 2.75;
+    const driftTurnBoost = keys.handbrake ? 1.32 : 1.0;
+    if (curSpd > 0.3) {
+      player.angle += (forwardVel / wheelbase) * Math.sin(steerRad) * driftTurnBoost * dt;
+    }
 
     const speed = Math.hypot(forwardVel, lateralVel);
     const slipRad = speed > 2 ? Math.atan2(Math.abs(lateralVel), Math.abs(forwardVel) + 0.5) : 0;
@@ -1034,17 +1089,17 @@
       if (dist > selectedMap.roadWidth * 0.5 && speedKmhNow > 3 && offRoadCooldown <= 0) {
         offRoadCooldown = 3.0;
         fineCooldown = 0;
-        applyFine("🚧 З'їзд з дороги!", "Штраф 5 монет! З'їзд з дороги, поверніться на асфальт");
+        triggerViolation("🚧 З'їзд з дороги!", 'Порушення! З’їзд з дороги');
       } else if (speedKmhNow > limit + 5) {
-        applyFine(
+        triggerViolation(
           `⚠️ Перевищення! Обмеження ${limit} км/год`,
-          `Штраф 5 монет! Знизьте швидкість, обмеження ${limit} кілометрів на годину`
+          `Порушення! Перевищення швидкості, обмеження ${limit} кілометрів на годину`
         );
       } else if (Math.abs(player.steer) > 0.72 && speedKmhNow > 18 && player.turnSignal === 'none') {
-        applyFine('⚠️ Поворот без поворотника!', 'Штраф 5 монет! Увімкніть поворотник перед поворотом');
+        triggerViolation('⚠️ Поворот без поворотника!', 'Порушення! Увімкніть поворотник перед поворотом');
       }
 
-      // Check 3D Traffic Lights (-5 coins if running red light)
+      // Check 3D Traffic Lights (triggers police pursuit!)
       const lights = trackGroup && trackGroup.userData.trafficLights ? trackGroup.userData.trafficLights : [];
       let nearestLight = null;
       let nearestDist = Infinity;
@@ -1056,8 +1111,8 @@
         }
         if (d < 14 && tl.state === 'red' && speedKmhNow > 5 && tl.passedCooldown <= 0) {
           tl.passedCooldown = 5;
-          fineCooldown = 0; // Always charge red-light fine immediately
-          applyFine('🛑 Проїзд на червоне світло!', 'Штраф 5 монет! Ви проїхали на червоне світло');
+          fineCooldown = 0;
+          triggerViolation('🛑 Проїзд на червоне світло!', 'Порушення! Ви проїхали на червоне світло');
         }
       }
       if (nearestLight && nearestDist < 55) {
@@ -1068,7 +1123,7 @@
         rulesLightStatus.className = 'light-pill';
       }
 
-      // Check collision with pedestrians (-5 coins)
+      // Check collision with pedestrians (triggers police pursuit!)
       const peds = trackGroup && trackGroup.userData.pedestrians ? trackGroup.userData.pedestrians : [];
       for (const p of peds) {
         if (p.hitCooldown > 0) p.hitCooldown -= dt;
@@ -1076,12 +1131,33 @@
         if (dp < 2.2 && speedKmhNow > 5 && p.hitCooldown <= 0) {
           p.hitCooldown = 4;
           fineCooldown = 0;
-          applyFine('🚨 Наїзд на пішохода!', 'Штраф 5 монет! Обережно, пішохід на дорозі');
+          triggerViolation('🚨 Наїзд на пішохода!', 'Порушення! Наїзд на пішохода');
+        }
+      }
+
+      // Police catch-up check: ONLY issue -5 coin fine when Police catch you!
+      if (policeCar) {
+        if (policeCar.catchCooldown > 0) policeCar.catchCooldown -= dt;
+        if (policeWanted) {
+          policeChaseTimer -= dt;
+          const distToPolice = Math.hypot(player.x - policeCar.mesh.position.x, player.z - policeCar.mesh.position.z);
+          if (distToPolice < 6.0 && policeCar.catchCooldown <= 0) {
+            policeCar.catchCooldown = 4.0;
+            policeWanted = false;
+            policeBadge.classList.add('hidden');
+            profile.coins = Math.max(0, profile.coins - 5);
+            saveProfile();
+            showToast('🚓 Поліція вас наздогнала! Штраф -5 🪙', 3.2, 'Поліція вас зупинила. Штраф п’ять монет');
+          } else if (policeChaseTimer <= 0) {
+            policeWanted = false;
+            policeBadge.classList.add('hidden');
+            showToast('✅ Ви відірвались від поліції!', 2.2, 'Ви відірвались від поліції');
+          }
         }
       }
     }
 
-    // Collision with AI Traffic Cars (in rules mode: -5 coins fine!)
+    // Collision with AI Traffic Cars (triggers police pursuit!)
     for (const r of aiRivals) {
       if (r.hitCooldown > 0) r.hitCooldown -= dt;
       const dx = player.x - r.mesh.position.x;
@@ -1096,7 +1172,7 @@
         if (gameMode === 'rules' && r.hitCooldown <= 0) {
           r.hitCooldown = 3.5;
           fineCooldown = 0;
-          applyFine('💥 ДТП з іншим авто!', 'Штраф 5 монет! Зіткнення з автомобілем');
+          triggerViolation('💥 ДТП з іншим авто!', 'Порушення! Зіткнення з автомобілем');
         }
       }
     }
@@ -1225,6 +1301,68 @@
       const nz = -Math.sin(ang);
       r.mesh.position.set(tx + nx * r.offset, 0, tz + nz * r.offset);
       r.mesh.rotation.y = ang + (selectedMap.id === 'city_highway' ? 0 : Math.sin(r.idx * 0.25) * 0.16);
+    }
+
+    // Update 3D Police Car (max 200 km/h = 55.5 m/s, follows road rules while patrolling/pursuing!)
+    if (policeCar) {
+      const pIdx = ((Math.floor(policeCar.idx) % len) + len) % len;
+      const pPos = trackSamples[pIdx];
+      let targetSpd = pPos && pPos.x < 10 ? 13.5 : 26.0; // Patrol speed (~49 km/h city, ~94 km/h highway)
+      let dirSign = 1;
+
+      if (policeWanted && gameState === 'playing') {
+        // Find shortest road direction toward player, max 200 km/h (55.5 m/s), obeying road rules!
+        let playerIdx = 0;
+        let bestD2 = Infinity;
+        for (let i = 0; i < len; i += 2) {
+          const d2 = (player.x - trackSamples[i].x) ** 2 + (player.z - trackSamples[i].z) ** 2;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            playerIdx = i;
+          }
+        }
+        const fwdDist = (playerIdx - pIdx + len) % len;
+        const bwdDist = (pIdx - playerIdx + len) % len;
+        dirSign = fwdDist <= bwdDist ? 1 : -1;
+        targetSpd = 55.5; // Max 200 km/h!
+      }
+
+      // Obey red lights when patrolling (or even during pursuit, slow slightly for safety)
+      if (pPos && !policeWanted) {
+        for (const tl of lights) {
+          if (Math.hypot(pPos.x - tl.x, pPos.z - tl.z) < 14 && tl.state === 'red') {
+            targetSpd = 0;
+            break;
+          }
+        }
+      }
+
+      policeCar.curSpeed += (targetSpd - policeCar.curSpeed) * Math.min(1, 3.5 * dt);
+      policeCar.idx = (((policeCar.idx + dirSign * (policeCar.curSpeed * dt) / 4.2) % len) + len) % len;
+
+      const i0 = Math.floor(policeCar.idx) % len;
+      const i1 = (i0 + 1) % len;
+      const frac = policeCar.idx - Math.floor(policeCar.idx);
+      const s0 = trackSamples[i0];
+      const s1 = trackSamples[i1];
+      if (s0 && s1) {
+        const tx = s0.x + (s1.x - s0.x) * frac;
+        const tz = s0.z + (s1.z - s0.z) * frac;
+        const ang = Math.atan2(s1.x - s0.x, s1.z - s0.z);
+        const nx = Math.cos(ang);
+        const nz = -Math.sin(ang);
+        policeCar.mesh.position.set(tx + nx * policeCar.offset, 0, tz + nz * policeCar.offset);
+        policeCar.mesh.rotation.y = dirSign >= 0 ? ang : ang + Math.PI;
+      }
+
+      // Animate flashing red/blue police lightbar
+      policeLightTimer += dt * (policeWanted ? 9 : 3);
+      const redOn = Math.sin(policeLightTimer) > 0;
+      const udP = policeCar.mesh.userData;
+      if (udP.policeRedMat && udP.policeBlueMat) {
+        udP.policeRedMat.color.setHex(redOn ? 0xef4444 : 0x450a0a);
+        udP.policeBlueMat.color.setHex(!redOn ? 0x3b82f6 : 0x1e3a8a);
+      }
     }
 
     // Animate 3D Pedestrians
