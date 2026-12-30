@@ -80,6 +80,7 @@
   const hudRpmFill = document.getElementById('hudRpmFill');
   const hudRpmText = document.getElementById('hudRpmText');
   const hudSteerText = document.getElementById('hudSteerText');
+  const hudCruiseText = document.getElementById('hudCruiseText');
   const pedalClutch = document.getElementById('pedalClutch');
   const pedalGas = document.getElementById('pedalGas');
   const pedalBrake = document.getElementById('pedalBrake');
@@ -209,7 +210,9 @@
     rpm: 0,
     turnSignal: 'none', // 'none' | 'left' | 'right' | 'hazard'
     blinkTimer: 0,
-    blinkLit: false
+    blinkLit: false,
+    cruiseOn: false,
+    cruiseVel: 0
   };
 
   let toastTimer = 0;
@@ -686,6 +689,8 @@
     policeWanted = false;
     policeChaseTimer = 0;
     policeBadge.classList.add('hidden');
+    player.cruiseOn = false;
+    player.cruiseVel = 0;
 
     if (playerCarMesh) {
       playerCarMesh.position.set(player.x, 0, player.z);
@@ -823,6 +828,21 @@
 
     if (down && gameState === 'playing') {
       if (code === 'KeyI') toggleIgnition();
+      if (code === 'KeyF') {
+        const fx = Math.sin(player.angle);
+        const fz = Math.cos(player.angle);
+        const fVel = player.vx * fx + player.vz * fz;
+        if (player.cruiseOn) {
+          player.cruiseOn = false;
+          showToast('Круїз-контроль вимкнено', 1.5);
+        } else if (player.engineOn && fVel > 2) {
+          player.cruiseOn = true;
+          player.cruiseVel = fVel;
+          showToast(`Круїз-контроль: ${Math.round(fVel * 3.6)} км/год`, 1.8);
+        } else {
+          showToast('Наберіть швидкість щоб увімкнути круїз [F]', 1.8);
+        }
+      }
       if (code === 'KeyE') shiftGear(1);
       if (code === 'KeyQ') shiftGear(-1);
       if (code === 'KeyZ') toggleSignal('left');
@@ -989,7 +1009,12 @@
       }
     }
 
-    // Acceleration / Braking
+    // Cancel cruise control if braking, reversing, handbraking, or engine off
+    if (keys.down || keys.reverse || keys.handbrake || !player.engineOn) {
+      player.cruiseOn = false;
+    }
+
+    // Acceleration / Cruise Control / Braking
     if (player.engineOn && !keys.clutch && gear !== 'N') {
       const gearTop = Math.min(maxSpd, gearInfo.maxSpd * (1 + (t.engine - 1) * 0.06)) * nitroMult;
       if (gear === 'R') {
@@ -998,21 +1023,23 @@
       } else {
         if (keys.up && forwardVel < gearTop) {
           forwardVel = Math.min(gearTop, forwardVel + accel * gearInfo.torque * nitroMult * dt);
+        } else if (player.cruiseOn && !keys.up) {
+          // Maintain locked cruise speed smoothly
+          const diff = player.cruiseVel - forwardVel;
+          forwardVel += THREE.MathUtils.clamp(diff * 3.0, -accel * 0.6, accel * 0.8) * dt;
         }
         if (forwardVel > gearTop) {
-          forwardVel -= accel * 1.4 * dt; // strong engine braking above gear cap
+          forwardVel -= accel * 1.4 * dt;
         }
       }
     } else {
-      // Coasting when clutch in / neutral / engine off
       forwardVel *= Math.pow(0.68, dt);
     }
 
     if (keys.down) {
-      // Foot brake always slows down the car
       if (forwardVel > 0.5) forwardVel = Math.max(0, forwardVel - accel * 2.4 * dt);
       else if (forwardVel < -0.5) forwardVel = Math.min(0, forwardVel + accel * 2.4 * dt);
-    } else if (!keys.up && !keys.reverse) {
+    } else if (!keys.up && !keys.reverse && !player.cruiseOn) {
       forwardVel *= Math.pow(0.65, dt);
     }
 
@@ -1540,6 +1567,10 @@
     hudRpmText.textContent = `${Math.round(player.rpm)} ОБ/ХВ`;
     const steerDeg = Math.round(-player.steer * 35);
     hudSteerText.textContent = steerDeg === 0 ? 'КЕРМО: 0°' : (steerDeg < 0 ? `КЕРМО: ◀ ${Math.abs(steerDeg)}°` : `КЕРМО: ▶ ${steerDeg}°`);
+    hudCruiseText.classList.toggle('hidden', !player.cruiseOn);
+    if (player.cruiseOn) {
+      hudCruiseText.textContent = `КРУЇЗ: ${Math.round(player.cruiseVel * 3.6)} КМ/ГОД [F]`;
+    }
     pedalClutch.style.width = keys.clutch ? '100%' : '0%';
     pedalGas.style.width = keys.up ? '100%' : '0%';
     pedalBrake.style.width = keys.down ? '100%' : '0%';
