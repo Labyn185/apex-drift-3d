@@ -650,8 +650,27 @@ html, body {
 /* MODE SELECTOR */
 .mode-selector {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
+}
+
+.online-quick {
+  display: flex;
+  gap: 8px;
+}
+
+.online-quick input {
+  flex: 1;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(8, 217, 214, 0.4);
+  border-radius: 8px;
+  color: #fff;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.82rem;
+  padding: 7px 10px;
+  text-transform: uppercase;
+  outline: none;
 }
 
 .rules-banner {
