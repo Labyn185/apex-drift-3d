@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>APEX DRIFT 3D — Реалістичний Симулятор, Тюнінг та Скіни</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+  <!-- 3D WebGL Canvas Container -->
+  <div id="canvasContainer"></div>
+
+  <!-- MAIN MENU / 3D GARAGE OVERLAY -->
+  <div id="menuOverlay" class="overlay active">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge">APEX 3D</span>
+        <div class="brand-text">
+          <h1>DRIFT <span class="accent">ARENA</span></h1>
+          <p>Реалістична механіка: зчеплення, передачі, поворотники, 3D-салон</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="controlsBtnMenu" class="icon-btn">❓ Керування (H)</button>
+        <div class="coins-pill" title="Ваші монети за дріфт">
+          <span>🪙</span>
+          <strong id="menuCoins">500</strong>
+        </div>
+        <button id="soundToggleMenu" class="icon-btn" title="Увімкнути/вимкнути звук">🔊 Звук: УВІМК</button>
+        <div class="total-score-pill">
+          <span>🏆 Рекорд:</span>
+          <strong id="globalBestScore">0</strong>
+        </div>
+      </div>
+    </header>
+
+    <main class="menu-grid">
+      <!-- LEFT: CAR, SKINS & TUNING -->
+      <section class="panel car-panel">
+        <div class="panel-tabs">
+          <button class="tab-btn active" data-tab="cars">🚗 Авто</button>
+          <button class="tab-btn" data-tab="skins">🎨 Скіни</button>
+          <button class="tab-btn" data-tab="tuning">🔧 Тюнінг</button>
+        </div>
+
+        <div id="tab-cars" class="tab-content active">
+          <div class="panel-header">
+            <h2>Обери авто</h2>
+            <span id="carClassBadge" class="tag">RWD PRO</span>
+          </div>
+          <div id="carList" class="car-list"></div>
+          <div class="car-details">
+            <div class="car-color-row">
+              <span>Колір кузова:</span>
+              <div id="colorSwatches" class="swatches"></div>
+            </div>
+            <div id="carStats" class="stats-grid"></div>
+          </div>
+        </div>
+
+        <div id="tab-skins" class="tab-content">
+          <div class="panel-header">
+            <h2>Магазин скінів</h2>
+            <span class="tag">ПОКРИТТЯ ТА ЛІВЕРІ</span>
+          </div>
+          <div id="skinList" class="shop-list"></div>
+        </div>
+
+        <div id="tab-tuning" class="tab-content">
+          <div class="panel-header">
+            <h2>Тюнінг та Прокачка</h2>
+            <span class="tag">ДЛЯ ПОТОЧНОГО АВТО</span>
+          </div>
+          <div id="tuningList" class="shop-list"></div>
+        </div>
+      </section>
+
+      <!-- RIGHT: MAP, MODE & START -->
+      <section class="panel map-panel">
+        <div class="panel-header">
+          <h2>Обери карту та режим</h2>
+          <span id="mapCountBadge" class="tag">5 3D-ТРАС</span>
+        </div>
+
+        <div id="mapList" class="map-list"></div>
+
+        <div class="mode-selector">
+          <label class="mode-btn" data-mode="drift">
+            <input type="radio" name="gameMode" value="drift" />
+            <span class="mode-title">🔥 Дріфт (2:00)</span>
+            <span class="mode-desc">Очки + монети 🪙</span>
+          </label>
+          <label class="mode-btn" data-mode="free">
+            <input type="radio" name="gameMode" value="free" />
+            <span class="mode-title">♾️ Вільний Дріфт</span>
+            <span class="mode-desc">Без ліміту часу</span>
+          </label>
+          <label class="mode-btn active" data-mode="rules">
+            <input type="radio" name="gameMode" value="rules" checked />
+            <span class="mode-title">🚦 Місто + Траса</span>
+            <span class="mode-desc">ПДР + голосовий інструктор</span>
+          </label>
+        </div>
+
+        <div class="controls-hint">
+          <span><kbd>I</kbd> Мотор</span>
+          <span><kbd>V</kbd> Зчеплення</span>
+          <span><kbd>E</kbd>/<kbd>Q</kbd> Передачі</span>
+          <span><kbd>A</kbd>/<kbd>D</kbd> Кермо (ручне)</span>
+          <span><kbd>Z</kbd>/<kbd>X</kbd>/<kbd>B</kbd> Поворотники</span>
+          <span><kbd>C</kbd> Камера</span>
+          <span><kbd>H</kbd> Кнопки</span>
+        </div>
+
+        <button id="startRaceBtn" class="start-btn">
+          <span>СТАРТ 3D ЗАЇЗДУ</span>
+          <span class="arrow">→</span>
+        </button>
+      </section>
+    </main>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-top">
+      <div class="hud-card score-card">
+        <div class="hud-label">ОЧКИ • 🪙 <span id="hudCoins">0</span></div>
+        <div id="hudTotalScore" class="hud-value">0</div>
+        <div id="hudBestMap" class="hud-sub">Рекорд траси: 0</div>
+      </div>
+
+      <div class="hud-center-col">
+        <div id="rulesBanner" class="rules-banner hidden">
+          <span id="rulesZoneBadge" class="zone-badge">🏙️ МІСТО</span>
+          <span id="rulesSpeedLimit" class="speed-sign">50</span>
+          <span id="rulesLightStatus" class="light-pill green">🟢 ЗЕЛЕНИЙ</span>
+        </div>
+        <div id="hudAlertToast" class="hud-toast hidden">Витисніть зчеплення [V] для перемикання!</div>
+        <div id="driftBanner" class="drift-banner hidden">
+          <div class="drift-status" id="driftStatusText">ДРІФТ!</div>
+          <div class="drift-points-row">
+            <span id="hudCurrentDrift">+0</span>
+            <span id="hudMultiplier" class="multiplier">x1.0</span>
+          </div>
+          <div class="drift-angle-bar">
+            <div id="driftAngleFill" class="drift-angle-fill"></div>
+          </div>
+          <div id="hudDriftAngle" class="drift-angle-text">0°</div>
+        </div>
+      </div>
+
+      <div class="hud-card timer-card">
+        <div class="hud-label" id="hudModeLabel">ЧАС</div>
+        <div id="hudTimer" class="hud-value">02:00</div>
+        <div class="hud-actions">
+          <button id="controlsBtnHud" class="mini-btn" title="Керування (H)">❓ Кнопки</button>
+          <button id="cameraToggleHud" class="mini-btn cam-btn" title="Змінити камеру (C)">📷 3-тє лице</button>
+          <button id="soundToggleHud" class="mini-btn" title="Звук">🔊</button>
+          <button id="restartBtn" class="mini-btn" title="Рестарт">↻</button>
+          <button id="exitToMenuBtn" class="mini-btn danger" title="Меню (Esc)">✕ Меню</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <!-- Realistic Telemetry: Speed, RPM, Gear, Clutch/Pedals, Signals, Ignition -->
+      <div class="hud-card telemetry-card realistic-telemetry">
+        <div class="gear-box">
+          <div class="gear-label">ПЕРЕДАЧА</div>
+          <div id="hudGear" class="gear-value">N</div>
+        </div>
+
+        <div class="speed-rpm-col">
+          <div class="speedometer">
+            <span id="hudSpeed" class="speed-num">0</span>
+            <span class="speed-unit">КМ/ГОД</span>
+          </div>
+          <div class="rpm-bar-wrap">
+            <div class="rpm-bar"><div id="hudRpmFill" class="rpm-fill"></div></div>
+            <span id="hudRpmText" class="rpm-text">0 ОБ/ХВ</span>
+          </div>
+          <div id="hudSteerText" class="rpm-text" style="color:#08d9d6">КЕРМО: 0°</div>
+        </div>
+
+        <div class="pedals-col">
+          <div class="pedal-item"><span>ЗЧЕП [V]</span><div class="pedal-bar"><div id="pedalClutch" class="pedal-fill clutch"></div></div></div>
+          <div class="pedal-item"><span>ГАЗ [W]</span><div class="pedal-bar"><div id="pedalGas" class="pedal-fill gas"></div></div></div>
+          <div class="pedal-item"><span>ГАЛЬМ [S]</span><div class="pedal-bar"><div id="pedalBrake" class="pedal-fill brake"></div></div></div>
+        </div>
+
+        <div class="status-col">
+          <div class="signal-row">
+            <span id="indLeft" class="sig-arrow">◀</span>
+            <span id="indEngine" class="eng-badge off" title="Запалювання [I]">МОТОР: ВИМК [I]</span>
+            <span id="indRight" class="sig-arrow">▶</span>
+          </div>
+          <div class="nitro-container">
+            <div class="nitro-header">
+              <span>⚡ НІТРО [Shift]</span>
+              <span id="hudNitroPct">100%</span>
+            </div>
+            <div class="nitro-bar">
+              <div id="hudNitroFill" class="nitro-fill"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile / Touch controls -->
+      <div id="touchControls" class="touch-controls hidden">
+        <div class="touch-left">
+          <button class="touch-btn" data-key="left">◀</button>
+          <button class="touch-btn" data-key="right">▶</button>
+          <button class="touch-btn" data-key="clutch">ЗЧЕП</button>
+        </div>
+        <div class="touch-right">
+          <button class="touch-btn drift" data-key="handbrake">ДРІФТ</button>
+          <button class="touch-btn nitro" data-key="nitro">НІТРО</button>
+          <button class="touch-btn gas" data-key="up">ГАЗ</button>
+          <button class="touch-btn brake" data-key="down">ГАЛЬМ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTROLS GUIDE MODAL -->
+  <div id="controlsModal" class="modal hidden">
+    <div class="modal-card controls-modal-card">
+      <div class="modal-badge">ІНСТРУКЦІЯ ВОДІЯ</div>
+      <h2>Керування як у реальному авто</h2>
+      <div class="quickstart-box">
+        <strong>Як рушити з місця:</strong>
+        <p>1) Натисніть <kbd>I</kbd>, щоб завести двигун. 2) Затисніть зчеплення <kbd>V</kbd> та увімкніть 1-шу передачу <kbd>E</kbd>. 3) Натисніть газ <kbd>W</kbd> і відпустіть зчеплення <kbd>V</kbd>!</p>
+      </div>
+      <div class="controls-table">
+        <div class="ctrl-row"><span><kbd>I</kbd></span><span>Запалювання (Завести / Заглушити двигун)</span></div>
+        <div class="ctrl-row"><span><kbd>V</kbd> або <kbd>Ctrl</kbd></span><span>Зчеплення (обов'язково для перемикання передач і старту!)</span></div>
+        <div class="ctrl-row"><span><kbd>E</kbd> / <kbd>Q</kbd></span><span>Підвищити / Знизити передачу (R, N, 1–6)</span></div>
+        <div class="ctrl-row"><span><kbd>W</kbd> / <kbd>S</kbd></span><span>Газ / Гальмо</span></div>
+        <div class="ctrl-row"><span><kbd>A</kbd> / <kbd>D</kbd></span><span>Кермо ліворуч / праворуч (не вирівнюється саме!)</span></div>
+        <div class="ctrl-row"><span><kbd>Space</kbd></span><span>Ручне гальмо (Дріфт)</span></div>
+        <div class="ctrl-row"><span><kbd>Shift</kbd></span><span>Нітро-прискорення</span></div>
+        <div class="ctrl-row"><span><kbd>Z</kbd> / <kbd>X</kbd> / <kbd>B</kbd></span><span>Лівий поворотник / Правий поворотник / Аварійка</span></div>
+        <div class="ctrl-row"><span><kbd>C</kbd></span><span>Змінити камеру (3-тє лице / 1-ше лице / Зверху)</span></div>
+        <div class="ctrl-row"><span><kbd>H</kbd></span><span>Відкрити / Закрити це меню кнопок</span></div>
+      </div>
+      <button id="closeControlsBtn" class="start-btn">ЗРОЗУМІЛО, ПОЇХАЛИ!</button>
+    </div>
+  </div>
+
+  <!-- FINISH MODAL -->
+  <div id="finishModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-badge">ФІНІШ ЗАЇЗДУ</div>
+      <h2 id="finishTitle">ЧУДОВИЙ ДРІФТ!</h2>
+      <div class="finish-stats">
+        <div class="f-stat">
+          <span>Загальний рахунок</span>
+          <strong id="finalScore">0</strong>
+        </div>
+        <div class="f-stat">
+          <span>Нагорода монет</span>
+          <strong id="finalCoinsEarned" class="coin-text">+0 🪙</strong>
+        </div>
+        <div class="f-stat">
+          <span>Макс. кут дріфту</span>
+          <strong id="finalMaxAngle">0°</strong>
+        </div>
+      </div>
+      <div id="newRecordBanner" class="new-record hidden">🏆 НОВИЙ РЕКОРД ТРАСИ!</div>
+      <div class="modal-actions">
+        <button id="playAgainBtn" class="start-btn">ЩЕ РАЗ</button>
+        <button id="backToGarageBtn" class="secondary-btn">В ГАРАЖ</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/cars.js"></script>
+  <script src="js/maps.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
