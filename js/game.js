@@ -617,7 +617,7 @@
     clearEffects();
 
     scene.background = new THREE.Color(map.skyColor);
-    scene.fog = new THREE.Fog(map.fogColor, 90, 380);
+    scene.fog = new THREE.FogExp2(map.fogColor, map.id === 'city_highway' ? 0.0024 : 0.0038);
 
     trackSamples = window.buildTrackSamples(map, 26);
     trackGroup = window.build3DTrack(map, trackSamples);
@@ -1554,11 +1554,13 @@
     }
 
     if (mode === 'first') {
-      // 1st-person cockpit view: eye-level behind dashboard & lowered wheel, clear view over hood & gauges
+      // 1st-person cockpit view with subtle real-life road suspension micro-vibration
+      const curSpd = Math.hypot(player.vx, player.vz);
+      const vib = curSpd > 4 ? Math.sin(performance.now() * 0.045) * Math.min(0.008, curSpd * 0.00018) : 0;
       const eyeX = player.x - fx * 0.08;
       const eyeZ = player.z - fz * 0.08;
-      camera.position.set(eyeX, 1.15, eyeZ);
-      camera.lookAt(player.x + fx * 25, 0.92, player.z + fz * 25);
+      camera.position.set(eyeX, 1.15 + vib, eyeZ);
+      camera.lookAt(player.x + fx * 25, 0.92 + vib * 0.5, player.z + fz * 25);
     } else if (mode === 'top') {
       // Overhead top-down view
       const targetX = player.x + player.vx * 0.15;
