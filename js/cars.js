@@ -446,8 +446,8 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   const roofWear = new THREE.Mesh(new THREE.PlaneGeometry(cabinW * 0.88, L * 0.24), wearMat);
   roofWear.rotation.x = -Math.PI / 2;
   roofWear.position.set(0, 1.186, -L * 0.12);
-  const frontWear = new THREE.Mesh(new THREE.PlaneGeometry(extrudeW * 0.92, 0.26), wearMat);
-  frontWear.position.set(0, 0.38, L / 2 + 0.092);
+  const frontWear = new THREE.Mesh(new THREE.PlaneGeometry(extrudeW * 0.90, 0.14), wearMat);
+  frontWear.position.set(0, 0.28, L / 2 + 0.092);
   const rearWear = new THREE.Mesh(new THREE.PlaneGeometry(extrudeW * 0.92, 0.26), wearMat);
   rearWear.rotation.y = Math.PI;
   rearWear.position.set(0, 0.44, -L / 2 - 0.092);
