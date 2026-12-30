@@ -863,10 +863,6 @@
       player.nitro = Math.min(100, player.nitro + (player.isDrifting ? 15 : 5) * nitroRegen * dt);
     }
 
-    const gear = GEARS[player.gearIdx];
-    const gearInfo = GEAR_RATIOS[gear];
-    const nitroMult = isNitro ? nitroPow : 1.0;
-
     // Auto-start engine if player presses W/X while engine is off (easy driving!)
     if ((keys.up || keys.reverse) && !player.engineOn) {
       player.engineOn = true;
@@ -874,6 +870,10 @@
       player.rpm = 1000;
       if (GEARS[player.gearIdx] === 'N') player.gearIdx = 2; // auto-engage 1st gear
     }
+
+    const gear = GEARS[player.gearIdx];
+    const gearInfo = GEAR_RATIOS[gear];
+    const nitroMult = isNitro ? nitroPow : 1.0;
 
     // Direct Reverse on [X]
     if (keys.reverse && player.engineOn) {
