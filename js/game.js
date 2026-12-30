@@ -218,11 +218,28 @@
     fineCooldown = 3.5;
     if (!policeWanted) {
       policeWanted = true;
-      policeChaseTimer = 14;
+      policeChaseTimer = 16;
       policeBadge.classList.remove('hidden');
+
+      // If police patrol is far away (> 85m), dispatch intercept unit ~42m behind player so you see it immediately!
+      if (policeCar && trackSamples.length) {
+        const dPol = Math.hypot(player.x - policeCar.mesh.position.x, player.z - policeCar.mesh.position.z);
+        if (dPol > 85) {
+          let pIdx = 0;
+          let bestD2 = Infinity;
+          for (let i = 0; i < trackSamples.length; i += 2) {
+            const d2 = (player.x - trackSamples[i].x) ** 2 + (player.z - trackSamples[i].z) ** 2;
+            if (d2 < bestD2) { bestD2 = d2; pIdx = i; }
+          }
+          const len = trackSamples.length;
+          policeCar.idx = (pIdx - 10 + len) % len;
+          policeCar.curSpeed = 32;
+        }
+      }
+
       showToast(`${msg} 🚓 Поліція виїхала!`, 2.8, `${speakText}. За вами виїхала поліція`);
     } else {
-      policeChaseTimer = 14;
+      policeChaseTimer = 16;
       showToast(`${msg} 🚓 Погоня триває!`, 2.4, speakText);
     }
   }
@@ -584,7 +601,7 @@
       }));
 
       policeCar = {
-        idx: Math.floor(trackSamples.length * 0.88),
+        idx: Math.floor(trackSamples.length * 0.96),
         offset: -3.5,
         curSpeed: 13.0,
         catchCooldown: 0,
@@ -1355,13 +1372,17 @@
         policeCar.mesh.rotation.y = dirSign >= 0 ? ang : ang + Math.PI;
       }
 
-      // Animate flashing red/blue police lightbar
-      policeLightTimer += dt * (policeWanted ? 9 : 3);
+      // Animate flashing red/blue police lightbar + PointLight
+      policeLightTimer += dt * (policeWanted ? 10 : 3.5);
       const redOn = Math.sin(policeLightTimer) > 0;
       const udP = policeCar.mesh.userData;
       if (udP.policeRedMat && udP.policeBlueMat) {
         udP.policeRedMat.color.setHex(redOn ? 0xef4444 : 0x450a0a);
         udP.policeBlueMat.color.setHex(!redOn ? 0x3b82f6 : 0x1e3a8a);
+      }
+      if (udP.policeLight) {
+        udP.policeLight.color.setHex(redOn ? 0xef4444 : 0x3b82f6);
+        udP.policeLight.intensity = policeWanted ? 3.5 : 1.5;
       }
     }
 
