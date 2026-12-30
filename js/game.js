@@ -1331,12 +1331,17 @@
       if (w.front) w.pivot.rotation.y = player.steer * 0.45;
     }
 
-    // Realistic suspension body-roll & pitch
+    // Realistic suspension body-roll & pitch in exterior views; rock-solid steady in 1st-person cockpit!
     if (ud.bodyGroup) {
-      const targetRoll = THREE.MathUtils.clamp(-lateralVel * 0.008 - player.steer * 0.04, -0.09, 0.09);
-      const accelInput = (keys.up && player.engineOn && !keys.clutch ? -0.035 : 0) + (keys.down ? 0.05 : 0);
-      ud.bodyGroup.rotation.z += (targetRoll - ud.bodyGroup.rotation.z) * Math.min(1, 10 * dt);
-      ud.bodyGroup.rotation.x += (accelInput - ud.bodyGroup.rotation.x) * Math.min(1, 10 * dt);
+      if (CAMERA_MODES[cameraModeIdx].id === 'first') {
+        ud.bodyGroup.rotation.z = 0;
+        ud.bodyGroup.rotation.x = 0;
+      } else {
+        const targetRoll = THREE.MathUtils.clamp(-lateralVel * 0.008 - player.steer * 0.04, -0.09, 0.09);
+        const accelInput = (keys.up && player.engineOn && !keys.clutch ? -0.035 : 0) + (keys.down ? 0.05 : 0);
+        ud.bodyGroup.rotation.z += (targetRoll - ud.bodyGroup.rotation.z) * Math.min(1, 10 * dt);
+        ud.bodyGroup.rotation.x += (accelInput - ud.bodyGroup.rotation.x) * Math.min(1, 10 * dt);
+      }
     }
 
     // Dynamic speed FOV
@@ -1594,13 +1599,11 @@
     }
 
     if (mode === 'first') {
-      // 1st-person cockpit view with subtle real-life road suspension micro-vibration
-      const curSpd = Math.hypot(player.vx, player.vz);
-      const vib = curSpd > 4 ? Math.sin(performance.now() * 0.045) * Math.min(0.008, curSpd * 0.00018) : 0;
+      // 1st-person cockpit view: completely smooth & steady with zero shaking
       const eyeX = player.x - fx * 0.08;
       const eyeZ = player.z - fz * 0.08;
-      camera.position.set(eyeX, 1.15 + vib, eyeZ);
-      camera.lookAt(player.x + fx * 25, 0.92 + vib * 0.5, player.z + fz * 25);
+      camera.position.set(eyeX, 1.15, eyeZ);
+      camera.lookAt(player.x + fx * 25, 0.92, player.z + fz * 25);
     } else if (mode === 'top') {
       // Overhead top-down view
       const targetX = player.x + player.vx * 0.15;
