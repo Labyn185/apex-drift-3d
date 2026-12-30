@@ -1117,7 +1117,7 @@
 
     if (gameMode === 'rules') {
       const inCity = player.x < 10;
-      const limit = inCity ? 50 : 110;
+      const limit = 100;
       rulesZoneBadge.textContent = inCity ? '🏙️ МІСТО' : '🛣️ ЗА МІСТОМ';
       rulesSpeedLimit.textContent = String(limit);
 
@@ -1309,7 +1309,7 @@
       if (selectedMap.id === 'city_highway') {
         const pos = trackSamples[curIdx];
         if (pos) {
-          targetSpd = pos.x < 10 ? 12.5 : 24.0;
+          targetSpd = 26.4; // ~95 km/h obeying the 100 km/h speed limit!
           for (const tl of lights) {
             const d = Math.hypot(pos.x - tl.x, pos.z - tl.z);
             if (d < 14 && tl.state === 'red') {
@@ -1343,7 +1343,7 @@
     if (policeCar) {
       const pIdx = ((Math.floor(policeCar.idx) % len) + len) % len;
       const pPos = trackSamples[pIdx];
-      let targetSpd = pPos && pPos.x < 10 ? 13.5 : 26.0; // Patrol speed (~49 km/h city, ~94 km/h highway)
+      let targetSpd = 27.2; // Patrol speed ~98 km/h obeying the 100 km/h limit
       let dirSign = 1;
 
       if (policeWanted && gameState === 'playing') {
