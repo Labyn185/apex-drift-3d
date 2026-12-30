@@ -210,8 +210,8 @@ function createAsphaltTexture(roadHex, lineHex) {
   ctx.fillStyle = '#' + new THREE.Color(roadHex).getHexString();
   ctx.fillRect(0, 0, 512, 512);
 
-  // Realistic fine tarmac grain (subtle 1px micro-speckles)
-  for (let i = 0; i < 12000; i++) {
+  // Realistic fine tarmac aggregate grain
+  for (let i = 0; i < 16000; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
     const v = Math.random() > 0.5 ? 255 : 0;
@@ -219,15 +219,20 @@ function createAsphaltTexture(roadHex, lineHex) {
     ctx.fillRect(x, y, 1, 1);
   }
 
-  // Subtle tire-wear tracks
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
-  ctx.fillRect(92, 0, 68, 512);
-  ctx.fillRect(352, 0, 68, 512);
+  // Subtle tire-wear tracks in both lanes
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+  ctx.fillRect(88, 0, 74, 512);
+  ctx.fillRect(350, 0, 74, 512);
+
+  // Painted outer solid shoulder lines
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.65)';
+  ctx.fillRect(10, 0, 6, 512);
+  ctx.fillRect(496, 0, 6, 512);
 
   // Crisp dashed center line
-  ctx.fillStyle = lineHex || 'rgba(255, 255, 255, 0.72)';
-  ctx.fillRect(251, 32, 10, 192);
-  ctx.fillRect(251, 288, 10, 192);
+  ctx.fillStyle = lineHex || 'rgba(255, 255, 255, 0.78)';
+  ctx.fillRect(251, 28, 10, 196);
+  ctx.fillRect(251, 284, 10, 196);
 
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
@@ -236,15 +241,41 @@ function createAsphaltTexture(roadHex, lineHex) {
   return tex;
 }
 
-function createCurbTexture(curbHex) {
+function createAsphaltBumpTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 10000; i++) {
+    const g = 100 + Math.floor(Math.random() * 56);
+    ctx.fillStyle = `rgb(${g},${g},${g})`;
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function createCurbTexture(curbHex, isConcrete) {
   const c = document.createElement('canvas');
   c.width = 64;
   c.height = 128;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#' + new THREE.Color(curbHex).getHexString();
-  ctx.fillRect(0, 0, 64, 64);
-  ctx.fillStyle = '#f1f5f9';
-  ctx.fillRect(0, 64, 64, 64);
+  if (isConcrete) {
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(0, 0, 64, 128);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(0, 62, 64, 4);
+    ctx.fillRect(0, 124, 64, 4);
+  } else {
+    ctx.fillStyle = '#' + new THREE.Color(curbHex).getHexString();
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(0, 64, 64, 64);
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
@@ -253,20 +284,22 @@ function createCurbTexture(curbHex) {
 
 function createGroundTexture(groundHex) {
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = 512;
+  c.height = 512;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#' + new THREE.Color(groundHex).getHexString();
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 3000; i++) {
-    const v = Math.random() > 0.5 ? 255 : 0;
-    ctx.fillStyle = `rgba(${v},${v},${v},0.04)`;
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+  const base = new THREE.Color(groundHex);
+  ctx.fillStyle = '#' + base.getHexString();
+  ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 6500; i++) {
+    const shade = Math.random() > 0.5 ? 1.12 : 0.86;
+    const col = base.clone().multiplyScalar(shade);
+    ctx.fillStyle = `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},0.45)`;
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 4, 4);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(90, 90);
+  tex.repeat.set(95, 95);
   return tex;
 }
 
@@ -393,9 +426,11 @@ window.build3DTrack = function (map, samples) {
   roadGeo.setIndex(roadIndices);
   roadGeo.computeVertexNormals();
   const roadMat = new THREE.MeshStandardMaterial({
-    map: createAsphaltTexture(map.roadColor, map.id === 'tokyo' ? 'rgba(8,217,214,0.65)' : 'rgba(255,255,255,0.65)'),
-    roughness: map.id === 'ice' ? 0.22 : 0.82,
-    metalness: map.id === 'ice' ? 0.35 : 0.08,
+    map: createAsphaltTexture(map.roadColor, map.id === 'tokyo' ? 'rgba(8,217,214,0.65)' : 'rgba(255,255,255,0.75)'),
+    bumpMap: createAsphaltBumpTexture(),
+    bumpScale: 0.04,
+    roughness: map.id === 'ice' ? 0.22 : 0.85,
+    metalness: map.id === 'ice' ? 0.35 : 0.06,
     side: THREE.DoubleSide
   });
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
@@ -408,10 +443,10 @@ window.build3DTrack = function (map, samples) {
   curbGeo.setIndex(curbIndices);
   curbGeo.computeVertexNormals();
   const curbMat = new THREE.MeshStandardMaterial({
-    map: createCurbTexture(map.curbColor),
+    map: createCurbTexture(map.curbColor, map.id === 'city_highway'),
     emissive: map.id === 'tokyo' ? new THREE.Color(map.curbColor) : new THREE.Color(0x000000),
     emissiveIntensity: 0.35,
-    roughness: 0.65,
+    roughness: 0.78,
     side: THREE.DoubleSide
   });
   const curbMesh = new THREE.Mesh(curbGeo, curbMat);
@@ -477,18 +512,40 @@ window.build3DTrack = function (map, samples) {
         bulb.position.set(lx, 6.2, lz);
         trackGroup.add(pole, bulb);
       } else {
-        // Clean Countryside: natural spaced trees (no fake hills/spheres)
+        // Clean Countryside: natural varied pine & oak trees + highway guardrails
+        const treeScale = 0.85 + (i % 3) * 0.2;
         const trunk = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.24, 0.38, 3.2, 7),
+          new THREE.CylinderGeometry(0.22 * treeScale, 0.36 * treeScale, 3.2 * treeScale, 7),
           new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.92 })
         );
-        trunk.position.set(px, 1.6, pz);
-        const pineMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.88 });
-        const cone1 = new THREE.Mesh(new THREE.ConeGeometry(3.2, 5.2, 8), pineMat);
-        cone1.position.set(px, 4.6, pz);
-        const cone2 = new THREE.Mesh(new THREE.ConeGeometry(2.3, 4.2, 8), pineMat);
-        cone2.position.set(px, 7.0, pz);
+        trunk.position.set(px, 1.6 * treeScale, pz);
+        trunk.castShadow = true;
+        const pineColors = [0x14532d, 0x166534, 0x15803d];
+        const pineMat = new THREE.MeshStandardMaterial({ color: pineColors[i % 3], roughness: 0.88 });
+        const cone1 = new THREE.Mesh(new THREE.ConeGeometry(3.1 * treeScale, 5.0 * treeScale, 9), pineMat);
+        cone1.position.set(px, 4.4 * treeScale, pz);
+        cone1.castShadow = true;
+        const cone2 = new THREE.Mesh(new THREE.ConeGeometry(2.2 * treeScale, 4.1 * treeScale, 9), pineMat);
+        cone2.position.set(px, 6.8 * treeScale, pz);
+        cone2.castShadow = true;
         trackGroup.add(trunk, cone1, cone2);
+
+        // Highway guardrail post + reflector along outer shoulder
+        const gx = s.x + nx * side * (halfW + 1.8);
+        const gz = s.z + nz * side * (halfW + 1.8);
+        const gAng = Math.atan2(dx, dz);
+        const railSeg = new THREE.Mesh(
+          new THREE.BoxGeometry(0.14, 0.32, 6.5),
+          new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.65, roughness: 0.35 })
+        );
+        railSeg.position.set(gx, 0.65, gz);
+        railSeg.rotation.y = gAng;
+        const railPost = new THREE.Mesh(
+          new THREE.BoxGeometry(0.16, 0.85, 0.16),
+          new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 })
+        );
+        railPost.position.set(gx, 0.42, gz);
+        trackGroup.add(railSeg, railPost);
       }
     } else if (map.propType === 'tokyo') {
       const h = 18 + (i % 6) * 8;
@@ -554,18 +611,21 @@ window.build3DTrack = function (map, samples) {
 
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 6.5, 8), pillarMat);
       pole.position.y = 3.25;
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.2, 0.7), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.8, 0.72), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
       box.position.y = 5.6;
 
       const initState = li % 2 === 0 ? 'green' : 'red';
       const redMat = new THREE.MeshBasicMaterial({ color: initState === 'red' ? 0xef4444 : 0x450a0a });
+      const yellowMat = new THREE.MeshBasicMaterial({ color: 0x422006 });
       const greenMat = new THREE.MeshBasicMaterial({ color: initState === 'green' ? 0x22c55e : 0x14532d });
-      const redBulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), redMat);
-      redBulb.position.set(0, 6.1, -0.36);
-      const greenBulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), greenMat);
-      greenBulb.position.set(0, 5.1, -0.36);
+      const redBulb = new THREE.Mesh(new THREE.SphereGeometry(0.23, 10, 10), redMat);
+      redBulb.position.set(0, 6.4, -0.37);
+      const yellowBulb = new THREE.Mesh(new THREE.SphereGeometry(0.23, 10, 10), yellowMat);
+      yellowBulb.position.set(0, 5.6, -0.37);
+      const greenBulb = new THREE.Mesh(new THREE.SphereGeometry(0.23, 10, 10), greenMat);
+      greenBulb.position.set(0, 4.8, -0.37);
 
-      tlGroup.add(pole, box, redBulb, greenBulb);
+      tlGroup.add(pole, box, redBulb, yellowBulb, greenBulb);
       trackGroup.add(tlGroup);
 
       // Crosswalk (пішохідний перехід) on the asphalt at each traffic light
@@ -586,8 +646,10 @@ window.build3DTrack = function (map, samples) {
         z: s.z,
         idx,
         state: initState,
+        nextState: initState === 'green' ? 'red' : 'green',
         timer: (li * 3) % 8,
         redMat,
+        yellowMat,
         greenMat,
         passedCooldown: 0
       });
