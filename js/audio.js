@@ -3,9 +3,13 @@ class SoundEngine {
     this.ctx = null;
     this.enabled = true;
     this.engineOsc = null;
+    this.engineSubOsc = null;
+    this.engineFilter = null;
     this.engineGain = null;
     this.screechGain = null;
     this.screechFilter = null;
+    this.sirenOsc = null;
+    this.sirenGain = null;
     this.initialized = false;
     this.ukVoice = null;
     this.currentAudio = null;
@@ -33,22 +37,39 @@ class SoundEngine {
     try {
       this.ctx = new AudioCtx();
 
-      // Engine oscillator
+      // Dual-oscillator rich car engine (sawtooth + sub-octave triangle + dynamic lowpass)
       this.engineOsc = this.ctx.createOscillator();
       this.engineOsc.type = 'sawtooth';
       this.engineOsc.frequency.value = 55;
 
-      const engineFilter = this.ctx.createBiquadFilter();
-      engineFilter.type = 'lowpass';
-      engineFilter.frequency.value = 280;
+      this.engineSubOsc = this.ctx.createOscillator();
+      this.engineSubOsc.type = 'triangle';
+      this.engineSubOsc.frequency.value = 27.5;
+
+      this.engineFilter = this.ctx.createBiquadFilter();
+      this.engineFilter.type = 'lowpass';
+      this.engineFilter.frequency.value = 220;
+      this.engineFilter.Q.value = 2.0;
 
       this.engineGain = this.ctx.createGain();
       this.engineGain.gain.value = 0;
 
-      this.engineOsc.connect(engineFilter);
-      engineFilter.connect(this.engineGain);
+      this.engineOsc.connect(this.engineFilter);
+      this.engineSubOsc.connect(this.engineFilter);
+      this.engineFilter.connect(this.engineGain);
       this.engineGain.connect(this.ctx.destination);
       this.engineOsc.start();
+      this.engineSubOsc.start();
+
+      // Police siren oscillator (quiet unless in pursuit)
+      this.sirenOsc = this.ctx.createOscillator();
+      this.sirenOsc.type = 'triangle';
+      this.sirenOsc.frequency.value = 680;
+      this.sirenGain = this.ctx.createGain();
+      this.sirenGain.gain.value = 0;
+      this.sirenOsc.connect(this.sirenGain);
+      this.sirenGain.connect(this.ctx.destination);
+      this.sirenOsc.start();
 
       // Tire screech white noise
       const bufferSize = this.ctx.sampleRate * 2;
@@ -93,26 +114,56 @@ class SoundEngine {
     if (!val && this.initialized) {
       this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
       this.screechGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+      if (this.sirenGain) this.sirenGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
     }
   }
 
-  update(speedRatio, isDrifting, driftIntensity, isNitro, active) {
+  update(speedRatio, isDrifting, driftIntensity, isNitro, active, sirenProximity = 0) {
     if (!this.initialized || !this.enabled || !active) {
       if (this.initialized) {
         this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.06);
         this.screechGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.06);
+        if (this.sirenGain) this.sirenGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.06);
       }
       return;
     }
 
     const now = this.ctx.currentTime;
-    const baseFreq = 52 + speedRatio * 135 + (isNitro ? 45 : 0);
-    this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.06);
-    this.engineGain.gain.setTargetAtTime(0.045 + speedRatio * 0.05, now, 0.06);
+    const baseFreq = 46 + speedRatio * 145 + (isNitro ? 38 : 0);
+    this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.05);
+    this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.05);
+    this.engineFilter.frequency.setTargetAtTime(190 + speedRatio * 680 + (isNitro ? 240 : 0), now, 0.06);
+    this.engineGain.gain.setTargetAtTime(0.038 + speedRatio * 0.052, now, 0.06);
 
-    const targetScreech = isDrifting ? Math.min(0.09, driftIntensity * 0.08) : 0;
+    const targetScreech = isDrifting ? Math.min(0.085, driftIntensity * 0.075) : 0;
     this.screechGain.gain.setTargetAtTime(targetScreech, now, 0.05);
-    this.screechFilter.frequency.setTargetAtTime(950 + speedRatio * 450, now, 0.08);
+    this.screechFilter.frequency.setTargetAtTime(920 + speedRatio * 480, now, 0.08);
+
+    if (this.sirenGain && this.sirenOsc) {
+      if (sirenProximity > 0.02) {
+        const wail = 760 + Math.sin(now * 5.2) * 190;
+        this.sirenOsc.frequency.setTargetAtTime(wail, now, 0.03);
+        this.sirenGain.gain.setTargetAtTime(0.032 * sirenProximity, now, 0.08);
+      } else {
+        this.sirenGain.gain.setTargetAtTime(0, now, 0.08);
+      }
+    }
+  }
+
+  playCrashThud() {
+    if (!this.initialized || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(115, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.16);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.19);
   }
 
   playBankChime() {
