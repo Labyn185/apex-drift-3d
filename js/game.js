@@ -867,9 +867,12 @@
     const gearInfo = GEAR_RATIOS[gear];
     const nitroMult = isNitro ? nitroPow : 1.0;
 
-    // Warn if pressing gas or reverse with engine off
-    if ((keys.up || keys.reverse) && !player.engineOn && toastTimer <= 0) {
-      showToast('Двигун вимкнено! Натисніть [I] щоб завести', 2.0, 'Спочатку заведіть двигун');
+    // Auto-start engine if player presses W/X while engine is off (easy driving!)
+    if ((keys.up || keys.reverse) && !player.engineOn) {
+      player.engineOn = true;
+      player.stalled = false;
+      player.rpm = 1000;
+      if (GEARS[player.gearIdx] === 'N') player.gearIdx = 2; // auto-engage 1st gear
     }
 
     // Direct Reverse on [X]
@@ -884,18 +887,16 @@
       const targetRpm = keys.up ? 7600 : 900;
       player.rpm += (targetRpm - player.rpm) * Math.min(1, 6 * dt);
     } else {
-      // Engaged in gear without clutch
+      // Engaged in gear: smooth RPM + automatic upshift/downshift assist (no stalling!)
       const speedRatioInGear = Math.min(1.15, Math.abs(forwardVel) / (gearInfo.maxSpd || 1));
-      const wheelRpm = 850 + speedRatioInGear * 6800;
+      const wheelRpm = 900 + speedRatioInGear * 6700;
       player.rpm += (wheelRpm - player.rpm) * Math.min(1, 8 * dt);
 
-      // Stall check: launching from low speed in gear without gas or in too high a gear!
-      const highGearLaunch = (gear === '3' || gear === '4' || gear === '5' || gear === '6') && Math.abs(forwardVel) < 4;
-      if ((Math.abs(forwardVel) < 2.2 && !keys.up) || highGearLaunch) {
-        player.engineOn = false;
-        player.stalled = true;
-        player.rpm = 0;
-        showToast('Двигун заглох! Натисніть [I], тримайте [V] і додайте газ [W]', 2.8);
+      const curKmh = Math.abs(forwardVel) * 3.6;
+      if (keys.up && player.gearIdx >= 2 && player.gearIdx < 7 && curKmh > gearInfo.maxSpd * 3.4) {
+        player.gearIdx++;
+      } else if (player.gearIdx > 2 && curKmh < GEAR_RATIOS[GEARS[player.gearIdx - 1]].maxSpd * 2.6) {
+        player.gearIdx--;
       }
     }
 
@@ -943,18 +944,21 @@
       if (toastTimer <= 0) hudAlertToast.classList.add('hidden');
     }
 
-    // Manual steering without auto-centering (A/Left = left, D/Right = right; 5 = center)
+    // Easy, smooth steering with natural auto-centering (A/Left = left, D/Right = right)
     const steerInput = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
     if (steerInput !== 0) {
-      player.steer = THREE.MathUtils.clamp(player.steer + steerInput * 2.5 * dt, -1, 1);
+      player.steer = THREE.MathUtils.clamp(player.steer + steerInput * 2.8 * dt, -1, 1);
+    } else {
+      player.steer *= Math.exp(-8.0 * dt);
+      if (Math.abs(player.steer) < 0.01) player.steer = 0;
     }
 
     const curSpd = Math.hypot(player.vx, player.vz);
-    const speedFactor = Math.min(1, curSpd / 6);
-    const highSpeedDamp = 1 / (1 + curSpd * 0.018); // smoother, less twitchy at high speed
+    const speedFactor = Math.min(1, curSpd / 5);
+    const highSpeedDamp = 1 / (1 + curSpd * 0.022);
     const reverseSign = forwardVel >= -1 ? 1 : -1;
     const driftTurnBoost = keys.handbrake ? 1.25 : 1.0;
-    player.angle += player.steer * (turnSpd * 0.85) * speedFactor * highSpeedDamp * reverseSign * driftTurnBoost * dt;
+    player.angle += player.steer * (turnSpd * 0.72) * speedFactor * highSpeedDamp * reverseSign * driftTurnBoost * dt;
 
     const speed = Math.hypot(forwardVel, lateralVel);
     const slipRad = speed > 2 ? Math.atan2(Math.abs(lateralVel), Math.abs(forwardVel) + 0.5) : 0;
