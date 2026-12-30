@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
   <!-- 3D WebGL Canvas Container -->
@@ -25,6 +26,10 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <div class="nick-pill" title="Ваш нік на номерах та в онлайні">
+          <span>🪪 Нік:</span>
+          <input id="nicknameInput" type="text" maxlength="10" placeholder="APEX_UA" />
+        </div>
         <button id="controlsBtnMenu" class="icon-btn">❓ Керування (H)</button>
         <div class="coins-pill" title="Ваші монети за дріфт">
           <span>🪙</span>
@@ -45,6 +50,7 @@
           <button class="tab-btn active" data-tab="cars">🚗 Авто</button>
           <button class="tab-btn" data-tab="skins">🎨 Скіни</button>
           <button class="tab-btn" data-tab="tuning">🔧 Тюнінг</button>
+          <button class="tab-btn" data-tab="online">🌐 Онлайн</button>
         </div>
 
         <div id="tab-cars" class="tab-content active">
@@ -83,6 +89,28 @@
             <span class="tag">ДЛЯ ПОТОЧНОГО АВТО</span>
           </div>
           <div id="tuningList" class="shop-list"></div>
+        </div>
+
+        <!-- TAB 4: ONLINE MULTIPLAYER BY NICKNAME -->
+        <div id="tab-online" class="tab-content">
+          <div class="panel-header">
+            <h2>Онлайн-Гонка по Ніку</h2>
+            <span id="onlineStatusBadge" class="tag">ОФЛАЙН</span>
+          </div>
+          <div class="online-box">
+            <p class="online-desc">Введіть свій нік зверху — він буде на номерах вашого авто. Створіть гонку або введіть нік друга, щоб кататись разом онлайн!</p>
+            <div class="online-actions">
+              <button id="hostOnlineBtn" class="shop-btn equip" style="width:100%;padding:10px;">📡 Створити гонку (по моєму ніку)</button>
+            </div>
+            <div class="online-join-row">
+              <input id="friendNickInput" type="text" maxlength="10" placeholder="Нік друга..." />
+              <button id="joinOnlineBtn" class="shop-btn">Увійти в гонку</button>
+            </div>
+            <div id="onlinePlayersBox" class="online-players">
+              <span>👥 Учасники: <strong>тільки ви</strong></span>
+            </div>
+            <button id="disconnectOnlineBtn" class="mini-btn danger hidden" style="align-self:flex-start;">Відключитись</button>
+          </div>
         </div>
       </section>
 
@@ -135,7 +163,7 @@
   <div id="hud" class="hud hidden">
     <div class="hud-top">
       <div class="hud-card score-card">
-        <div class="hud-label">ОЧКИ • 🪙 <span id="hudCoins">0</span></div>
+        <div class="hud-label">ОЧКИ • 🪙 <span id="hudCoins">0</span> <span id="hudOnlineCount" class="hidden">• 🌐 <strong id="hudOnlineNum">1</strong></span></div>
         <div id="hudTotalScore" class="hud-value">0</div>
         <div id="hudBestMap" class="hud-sub">Рекорд траси: 0</div>
       </div>
@@ -293,6 +321,7 @@
   <script src="js/cars.js"></script>
   <script src="js/maps.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/multiplayer.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>
