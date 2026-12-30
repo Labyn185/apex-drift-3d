@@ -113,6 +113,17 @@
   const finalMaxAngleEl = document.getElementById('finalMaxAngle');
   const newRecordBanner = document.getElementById('newRecordBanner');
 
+  // Nickname & Online Multiplayer UI elements
+  const nicknameInput = document.getElementById('nicknameInput');
+  const friendNickInput = document.getElementById('friendNickInput');
+  const hostOnlineBtn = document.getElementById('hostOnlineBtn');
+  const joinOnlineBtn = document.getElementById('joinOnlineBtn');
+  const disconnectOnlineBtn = document.getElementById('disconnectOnlineBtn');
+  const onlineStatusBadge = document.getElementById('onlineStatusBadge');
+  const onlinePlayersBox = document.getElementById('onlinePlayersBox');
+  const hudOnlineCount = document.getElementById('hudOnlineCount');
+  const hudOnlineNum = document.getElementById('hudOnlineNum');
+
   // Persistent Profile (Coins, Skins, Tuning, Visual Mods, Records)
   function loadProfile() {
     try {
@@ -130,6 +141,7 @@
       selectedCarId: 'bmw',
       selectedMapId: 'city_highway',
       transmissionMode: 'auto',
+      nickname: 'APEX_UA',
       records: {}
     };
   }
@@ -142,6 +154,7 @@
   if (!profile.ownedMods) profile.ownedMods = {};
   if (!profile.equippedMods) profile.equippedMods = {};
   if (!profile.records) profile.records = {};
+  if (!profile.nickname) profile.nickname = 'APEX_UA';
 
   function saveProfile() {
     localStorage.setItem('apex_drift_3d_profile', JSON.stringify(profile));
@@ -304,10 +317,11 @@
     });
   });
 
-  // Rebuild 3D player car mesh whenever car, color, skin, or visual mods change
+  // Rebuild 3D player car mesh whenever car, color, skin, visual mods, or nickname change
   function rebuildPlayerCarMesh() {
     if (playerCarMesh) scene.remove(playerCarMesh);
-    playerCarMesh = window.build3DCar(selectedCar, selectedColor, profile.equippedSkin, profile.equippedMods);
+    const mods = { ...profile.equippedMods, plateText: profile.nickname || 'APEX_UA' };
+    playerCarMesh = window.build3DCar(selectedCar, selectedColor, profile.equippedSkin, mods);
     playerCarMesh.position.set(player.x, 0, player.z);
     playerCarMesh.rotation.y = player.angle;
     scene.add(playerCarMesh);
@@ -712,7 +726,7 @@
     }
   }
 
-  function startRace() {
+  function startRace(fromRemote = false) {
     window.soundEngine.resume();
     clearEffects();
     resetPlayer();
@@ -720,6 +734,11 @@
     menuOverlay.classList.add('hidden');
     finishModal.classList.add('hidden');
     hud.classList.remove('hidden');
+
+    if (!fromRemote && window.multiplayer && window.multiplayer.role === 'host') {
+      window.multiplayer.broadcastStart(selectedMap.id, gameMode);
+    }
+    hudOnlineCount.classList.toggle('hidden', !window.multiplayer || window.multiplayer.role === 'offline');
 
     hudBestMap.textContent = `Рекорд траси: ${(profile.records[selectedMap.id] || 0).toLocaleString('uk-UA')}`;
     hudModeLabel.textContent = gameMode === 'drift' ? 'ЧАС' : (gameMode === 'rules' ? 'ПДР: МІСТО + ТРАСА' : 'ВІЛЬНИЙ ЗАЇЗД');
@@ -767,11 +786,11 @@
     renderMaps();
   }
 
-  document.getElementById('startRaceBtn').addEventListener('click', startRace);
-  document.getElementById('playAgainBtn').addEventListener('click', startRace);
+  document.getElementById('startRaceBtn').addEventListener('click', () => startRace(false));
+  document.getElementById('playAgainBtn').addEventListener('click', () => startRace(false));
   document.getElementById('backToGarageBtn').addEventListener('click', exitToMenu);
   document.getElementById('exitToMenuBtn').addEventListener('click', exitToMenu);
-  document.getElementById('restartBtn').addEventListener('click', startRace);
+  document.getElementById('restartBtn').addEventListener('click', () => startRace(false));
 
   function toggleControlsModal(force) {
     const isHidden = controlsModal.classList.contains('hidden');
@@ -819,6 +838,7 @@
 
   // Keyboard listeners
   function handleKey(e, down) {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
     const code = e.code;
     if (code === 'KeyW' || code === 'ArrowUp') keys.up = down;
     if (code === 'KeyS' || code === 'ArrowDown') keys.down = down;
@@ -1636,6 +1656,88 @@
     }
   }
 
+  // Remote Online Players 3D Sync
+  const remoteCars = new Map(); // id -> { mesh, targetX, targetZ, targetAngle, nick, carId, color, skinId, lastSeen }
+  let netSendAccum = 0;
+
+  function syncRemotePlayers(dt) {
+    const now = Date.now();
+    for (const [id, rc] of remoteCars.entries()) {
+      if (now - rc.lastSeen > 8000) {
+        scene.remove(rc.mesh);
+        remoteCars.delete(id);
+        continue;
+      }
+      rc.mesh.position.x += (rc.targetX - rc.mesh.position.x) * Math.min(1, 12 * dt);
+      rc.mesh.position.z += (rc.targetZ - rc.mesh.position.z) * Math.min(1, 12 * dt);
+      let diff = rc.targetAngle - rc.mesh.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      rc.mesh.rotation.y += diff * Math.min(1, 12 * dt);
+    }
+  }
+
+  if (window.multiplayer) {
+    window.multiplayer.onStatusChange = (text, isOnline) => {
+      onlineStatusBadge.textContent = text;
+      onlineStatusBadge.style.color = isOnline ? '#4ade80' : '#08d9d6';
+      disconnectOnlineBtn.classList.toggle('hidden', window.multiplayer.role === 'offline');
+      hudOnlineCount.classList.toggle('hidden', window.multiplayer.role === 'offline');
+    };
+    window.multiplayer.onPlayersChange = (list) => {
+      onlinePlayersBox.innerHTML = `<span>👥 Учасники (${list.length}): <strong>${list.join(', ')}</strong></span>`;
+      hudOnlineNum.textContent = String(list.length);
+    };
+    window.multiplayer.onRemoteStart = (mapId, rMode) => {
+      const targetMap = window.MAPS.find((m) => m.id === mapId);
+      if (targetMap && targetMap.id !== selectedMap.id) {
+        selectedMap = targetMap;
+        loadTrack(targetMap);
+        renderMaps();
+      }
+      if (rMode) gameMode = rMode;
+      startRace(true);
+    };
+    window.multiplayer.onRemoteState = (id, pkt) => {
+      if (pkt.mapId && pkt.mapId !== selectedMap.id) return;
+      let rc = remoteCars.get(id);
+      const sigChanged = !rc || rc.carId !== pkt.carId || rc.color !== pkt.color || rc.skinId !== pkt.skinId || rc.nick !== pkt.nick;
+      if (sigChanged) {
+        if (rc) scene.remove(rc.mesh);
+        const carDef = window.CARS.find((c) => c.id === pkt.carId) || window.CARS[0];
+        const mesh = window.build3DCar(carDef, pkt.color || carDef.defaultColor, pkt.skinId || 'stock', {
+          ...(pkt.mods || {}),
+          plateText: pkt.nick || 'PLAYER'
+        });
+        mesh.add(window.createNameTagSprite(pkt.nick || 'PLAYER'));
+        mesh.position.set(pkt.x || 0, 0, pkt.z || 0);
+        mesh.rotation.y = pkt.angle || 0;
+        scene.add(mesh);
+        rc = {
+          mesh,
+          targetX: pkt.x || 0,
+          targetZ: pkt.z || 0,
+          targetAngle: pkt.angle || 0,
+          nick: pkt.nick,
+          carId: pkt.carId,
+          color: pkt.color,
+          skinId: pkt.skinId,
+          lastSeen: Date.now()
+        };
+        remoteCars.set(id, rc);
+      }
+      rc.targetX = pkt.x;
+      rc.targetZ = pkt.z;
+      rc.targetAngle = pkt.angle;
+      rc.lastSeen = Date.now();
+      const udR = rc.mesh.userData;
+      if (udR && udR.tailMat) udR.tailMat.emissiveIntensity = pkt.braking ? 2.2 : 0.6;
+      if (udR && udR.flames) udR.flames.forEach((fl) => { fl.visible = !!pkt.nitro; });
+      if (udR && udR.leftBlinkerMat) udR.leftBlinkerMat.emissiveIntensity = pkt.leftBlink ? 2.5 : 0;
+      if (udR && udR.rightBlinkerMat) udR.rightBlinkerMat.emissiveIntensity = pkt.rightBlink ? 2.5 : 0;
+    };
+  }
+
   // Main 3D Loop
   let lastTime = performance.now();
   function animate(now) {
@@ -1644,6 +1746,7 @@
 
     updateRivals(dt);
     updateSmoke(dt);
+    syncRemotePlayers(dt);
 
     // Animate 3D Traffic Lights (Green -> Yellow -> Red -> Yellow -> Green)
     if (trackGroup && trackGroup.userData.trafficLights) {
@@ -1686,12 +1789,66 @@
         freeTimeElapsed += dt;
       }
       updateHUD();
+
+      // Broadcast online multiplayer state (~22 Hz)
+      if (window.multiplayer && window.multiplayer.role !== 'offline') {
+        netSendAccum += dt;
+        if (netSendAccum >= 0.045) {
+          netSendAccum = 0;
+          const leftBlink = player.blinkLit && (player.turnSignal === 'left' || player.turnSignal === 'hazard');
+          const rightBlink = player.blinkLit && (player.turnSignal === 'right' || player.turnSignal === 'hazard');
+          window.multiplayer.broadcastState({
+            nick: profile.nickname || 'APEX_UA',
+            mapId: selectedMap.id,
+            carId: selectedCar.id,
+            color: selectedColor,
+            skinId: profile.equippedSkin,
+            mods: profile.equippedMods,
+            x: player.x,
+            z: player.z,
+            angle: player.angle,
+            braking: keys.down || keys.handbrake || player.isDrifting,
+            nitro: keys.nitro && player.nitro > 1 && keys.up,
+            leftBlink,
+            rightBlink
+          });
+        }
+      }
     }
 
     updateCamera(dt);
     renderer.render(scene, camera);
     requestAnimationFrame(animate);
   }
+
+  // Nickname & Online Multiplayer listeners
+  nicknameInput.value = profile.nickname || 'APEX_UA';
+  nicknameInput.addEventListener('input', () => {
+    const val = nicknameInput.value.trim().toUpperCase().slice(0, 10);
+    profile.nickname = val || 'APEX_UA';
+    saveProfile();
+    rebuildPlayerCarMesh();
+  });
+
+  hostOnlineBtn.addEventListener('click', () => {
+    if (window.multiplayer) {
+      window.multiplayer.hostRoom(profile.nickname || 'APEX_UA');
+    }
+  });
+
+  joinOnlineBtn.addEventListener('click', () => {
+    const fNick = friendNickInput.value.trim();
+    if (!fNick) return;
+    if (window.multiplayer) {
+      window.multiplayer.joinRoom(profile.nickname || 'APEX_UA', fNick);
+    }
+  });
+
+  disconnectOnlineBtn.addEventListener('click', () => {
+    if (window.multiplayer) window.multiplayer.disconnect();
+    for (const rc of remoteCars.values()) scene.remove(rc.mesh);
+    remoteCars.clear();
+  });
 
   // Init
   saveProfile();
