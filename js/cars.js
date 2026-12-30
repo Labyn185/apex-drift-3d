@@ -297,19 +297,22 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
 
   let policeRedMat = null;
   let policeBlueMat = null;
+  let policeLight = null;
   if (visualMods.isPolice) {
     policeRedMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
     policeBlueMat = new THREE.MeshBasicMaterial({ color: 0x1e3a8a });
     const barBase = new THREE.Mesh(new THREE.BoxGeometry(extrudeW * 0.72, 0.06, 0.22), darkMat);
     barBase.position.set(0, 1.18, -L * 0.10);
-    const redBeacon = new THREE.Mesh(new THREE.BoxGeometry(extrudeW * 0.34, 0.08, 0.2), policeRedMat);
-    redBeacon.position.set(-extrudeW * 0.18, 1.21, -L * 0.10);
-    const blueBeacon = new THREE.Mesh(new THREE.BoxGeometry(extrudeW * 0.34, 0.08, 0.2), policeBlueMat);
-    blueBeacon.position.set(extrudeW * 0.18, 1.21, -L * 0.10);
+    const redBeacon = new THREE.Mesh(new THREE.BoxGeometry(extrudeW * 0.34, 0.09, 0.22), policeRedMat);
+    redBeacon.position.set(-extrudeW * 0.18, 1.22, -L * 0.10);
+    const blueBeacon = new THREE.Mesh(new THREE.BoxGeometry(extrudeW * 0.34, 0.09, 0.22), policeBlueMat);
+    blueBeacon.position.set(extrudeW * 0.18, 1.22, -L * 0.10);
+    policeLight = new THREE.PointLight(0xef4444, 2.5, 28);
+    policeLight.position.set(0, 1.6, -L * 0.10);
     // White police doors
     const whiteDoor = new THREE.Mesh(new THREE.BoxGeometry(extrudeW + 0.22, 0.26, L * 0.36), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }));
     whiteDoor.position.set(0, 0.48, -L * 0.04);
-    exteriorCabin.add(barBase, redBeacon, blueBeacon);
+    exteriorCabin.add(barBase, redBeacon, blueBeacon, policeLight);
     bodyGroup.add(whiteDoor);
   }
 
@@ -682,7 +685,8 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
     leftBlinkerMat,
     rightBlinkerMat,
     policeRedMat,
-    policeBlueMat
+    policeBlueMat,
+    policeLight
   };
 
   return group;
