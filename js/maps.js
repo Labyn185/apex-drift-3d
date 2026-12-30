@@ -256,7 +256,6 @@ function createAsphaltBumpTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  BUILDING_TEX_CACHE[styleIdx] = tex;
   return tex;
 }
 
@@ -280,7 +279,6 @@ function createCurbTexture(curbHex, isConcrete) {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  BUILDING_TEX_CACHE[styleIdx] = tex;
   return tex;
 }
 
