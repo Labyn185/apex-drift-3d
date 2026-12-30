@@ -1,0 +1,1427 @@
+(() => {
+  const THREE = window.THREE;
+  const container = document.getElementById('canvasContainer');
+
+  // Three.js Scene, Camera, Renderer
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1200);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  container.appendChild(renderer.domElement);
+
+  // Realistic Sky-to-Ground + Sun Lighting + Procedural Car Paint Reflections
+  const pmremGen = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x93c5fd);
+  const envFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(50, 50),
+    new THREE.MeshBasicMaterial({ color: 0x1e293b, side: THREE.DoubleSide })
+  );
+  envFloor.rotation.x = -Math.PI / 2;
+  envFloor.position.y = -2;
+  const envSun = new THREE.Mesh(
+    new THREE.SphereGeometry(2.5, 12, 12),
+    new THREE.MeshBasicMaterial({ color: 0xfffbeb })
+  );
+  envSun.position.set(10, 12, 8);
+  envScene.add(envFloor, envSun);
+  scene.environment = pmremGen.fromScene(envScene, 0.04).texture;
+  pmremGen.dispose();
+
+  const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.78);
+  scene.add(hemiLight);
+
+  const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.05);
+  dirLight.position.set(80, 140, 60);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.width = 1024;
+  dirLight.shadow.mapSize.height = 1024;
+  scene.add(dirLight);
+
+  // UI Elements
+  const menuOverlay = document.getElementById('menuOverlay');
+  const hud = document.getElementById('hud');
+  const finishModal = document.getElementById('finishModal');
+
+  const menuCoinsEl = document.getElementById('menuCoins');
+  const hudCoinsEl = document.getElementById('hudCoins');
+  const globalBestScoreEl = document.getElementById('globalBestScore');
+
+  const carListEl = document.getElementById('carList');
+  const colorSwatchesEl = document.getElementById('colorSwatches');
+  const carStatsEl = document.getElementById('carStats');
+  const carClassBadge = document.getElementById('carClassBadge');
+  const skinListEl = document.getElementById('skinList');
+  const tuningListEl = document.getElementById('tuningList');
+  const mapListEl = document.getElementById('mapList');
+
+  const hudTotalScore = document.getElementById('hudTotalScore');
+  const hudBestMap = document.getElementById('hudBestMap');
+  const driftBanner = document.getElementById('driftBanner');
+  const driftStatusText = document.getElementById('driftStatusText');
+  const hudCurrentDrift = document.getElementById('hudCurrentDrift');
+  const hudMultiplier = document.getElementById('hudMultiplier');
+  const driftAngleFill = document.getElementById('driftAngleFill');
+  const hudDriftAngle = document.getElementById('hudDriftAngle');
+  const hudTimer = document.getElementById('hudTimer');
+  const hudModeLabel = document.getElementById('hudModeLabel');
+  const hudSpeed = document.getElementById('hudSpeed');
+  const hudNitroPct = document.getElementById('hudNitroPct');
+  const hudNitroFill = document.getElementById('hudNitroFill');
+  const cameraToggleHud = document.getElementById('cameraToggleHud');
+
+  // Realistic Mechanics HUD elements
+  const hudGear = document.getElementById('hudGear');
+  const hudRpmFill = document.getElementById('hudRpmFill');
+  const hudRpmText = document.getElementById('hudRpmText');
+  const hudSteerText = document.getElementById('hudSteerText');
+  const pedalClutch = document.getElementById('pedalClutch');
+  const pedalGas = document.getElementById('pedalGas');
+  const pedalBrake = document.getElementById('pedalBrake');
+  const indLeft = document.getElementById('indLeft');
+  const indRight = document.getElementById('indRight');
+  const indEngine = document.getElementById('indEngine');
+  const hudAlertToast = document.getElementById('hudAlertToast');
+  const controlsModal = document.getElementById('controlsModal');
+  const rulesBanner = document.getElementById('rulesBanner');
+  const rulesZoneBadge = document.getElementById('rulesZoneBadge');
+  const rulesSpeedLimit = document.getElementById('rulesSpeedLimit');
+  const rulesLightStatus = document.getElementById('rulesLightStatus');
+
+  const finalScoreEl = document.getElementById('finalScore');
+  const finalCoinsEarnedEl = document.getElementById('finalCoinsEarned');
+  const finalMaxAngleEl = document.getElementById('finalMaxAngle');
+  const newRecordBanner = document.getElementById('newRecordBanner');
+
+  // Persistent Profile (Coins, Skins, Tuning, Visual Mods, Records)
+  function loadProfile() {
+    try {
+      const raw = localStorage.getItem('apex_drift_3d_profile');
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return {
+      coins: 500,
+      ownedSkins: ['stock'],
+      equippedSkin: 'stock',
+      carTuning: {},
+      ownedMods: {},
+      equippedMods: {},
+      records: {}
+    };
+  }
+
+  let profile = loadProfile();
+  function saveProfile() {
+    localStorage.setItem('apex_drift_3d_profile', JSON.stringify(profile));
+    menuCoinsEl.textContent = profile.coins.toLocaleString('uk-UA');
+    hudCoinsEl.textContent = profile.coins.toLocaleString('uk-UA');
+  }
+
+  function getCarTuning(carId) {
+    if (!profile.carTuning[carId]) {
+      profile.carTuning[carId] = { engine: 1, nitro: 1, suspension: 1, tires: 1 };
+    }
+    return profile.carTuning[carId];
+  }
+
+  // Game State
+  let selectedCar = window.CARS[0];
+  let selectedColor = selectedCar.defaultColor;
+  let selectedMap = window.MAPS[0];
+  let gameMode = 'rules'; // Default to PDD Rules since City+Highway is the first map!
+  let gameState = 'menu'; // 'menu' | 'playing' | 'finished'
+
+  const CAMERA_MODES = [
+    { id: 'chase', label: '📷 3-тє лице' },
+    { id: 'first', label: '🏎️ 1-ше лице' },
+    { id: 'top', label: '🛰️ Зверху' }
+  ];
+  let cameraModeIdx = 0;
+
+  let trackGroup = null;
+  let trackSamples = [];
+  let playerCarMesh = null;
+  let aiRivals = [];
+  let smokeParticles = [];
+  let skidMeshes = [];
+
+  const keys = {
+    up: false,
+    down: false,
+    left: false,
+    right: false,
+    handbrake: false,
+    nitro: false,
+    clutch: false
+  };
+
+  const GEARS = ['R', 'N', '1', '2', '3', '4', '5', '6'];
+  const GEAR_RATIOS = {
+    R: { maxSpd: 14, torque: 1.05 },
+    N: { maxSpd: 0, torque: 0 },
+    '1': { maxSpd: 17, torque: 1.5 },
+    '2': { maxSpd: 29, torque: 1.2 },
+    '3': { maxSpd: 42, torque: 0.98 },
+    '4': { maxSpd: 55, torque: 0.82 },
+    '5': { maxSpd: 68, torque: 0.7 },
+    '6': { maxSpd: 82, torque: 0.6 }
+  };
+
+  // Player physics in 3D world (meters, +Z forward when angle = 0)
+  const player = {
+    x: 0,
+    z: 0,
+    vx: 0,
+    vz: 0,
+    angle: 0,
+    steer: 0,
+    nitro: 100,
+    isDrifting: false,
+    slipAngleDeg: 0,
+    wheelSpin: 0,
+    engineOn: false,
+    stalled: false,
+    gearIdx: 1, // 'N'
+    rpm: 0,
+    turnSignal: 'none', // 'none' | 'left' | 'right' | 'hazard'
+    blinkTimer: 0,
+    blinkLit: false
+  };
+
+  let toastTimer = 0;
+  let fineCooldown = 0;
+  let offRoadCooldown = 0;
+  let lapMaxIdx = 0;
+  function showToast(msg, duration = 2.4, speakText = null) {
+    hudAlertToast.textContent = msg;
+    hudAlertToast.classList.remove('hidden');
+    toastTimer = duration;
+    if (speakText) {
+      window.soundEngine.speak(speakText);
+    }
+  }
+
+  function applyFine(msg, speakText) {
+    if (fineCooldown > 0) return;
+    fineCooldown = 3.5;
+    profile.coins = Math.max(0, profile.coins - 5);
+    saveProfile();
+    showToast(`${msg} (-5 🪙)`, 2.8, speakText);
+  }
+
+  let totalScore = 0;
+  let sessionCoins = 0;
+  let currentDriftPoints = 0;
+  let driftMultiplier = 1.0;
+  let driftGraceTimer = 0;
+  let maxDriftAngle = 0;
+  let timeRemaining = 120;
+  let freeTimeElapsed = 0;
+  let garageAngle = 0;
+
+  // Resize handler
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+    document.getElementById('touchControls').classList.remove('hidden');
+  }
+
+  // Tabs switching
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach((c) => c.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  // Rebuild 3D player car mesh whenever car, color, skin, or visual mods change
+  function rebuildPlayerCarMesh() {
+    if (playerCarMesh) scene.remove(playerCarMesh);
+    playerCarMesh = window.build3DCar(selectedCar, selectedColor, profile.equippedSkin, profile.equippedMods);
+    playerCarMesh.position.set(player.x, 0, player.z);
+    playerCarMesh.rotation.y = player.angle;
+    scene.add(playerCarMesh);
+  }
+
+  // Render Garage Cars
+  function renderCars() {
+    carListEl.innerHTML = '';
+    for (const car of window.CARS) {
+      const card = document.createElement('div');
+      card.className = 'car-card' + (car.id === selectedCar.id ? ' selected' : '');
+      card.innerHTML = `
+        <div class="car-card-top">
+          <span class="car-name">${car.name}</span>
+          <span class="car-drivetrain">${car.drivetrain}</span>
+        </div>
+        <div class="car-tagline">${car.tagline}</div>
+      `;
+      card.addEventListener('click', () => {
+        selectedCar = car;
+        selectedColor = car.defaultColor;
+        rebuildPlayerCarMesh();
+        renderCars();
+        renderCarDetails();
+        renderTuning();
+      });
+      carListEl.appendChild(card);
+    }
+  }
+
+  function renderCarDetails() {
+    carClassBadge.textContent = selectedCar.drivetrain;
+    colorSwatchesEl.innerHTML = '';
+    for (const col of window.CAR_COLORS) {
+      const sw = document.createElement('div');
+      sw.className = 'swatch' + (col === selectedColor ? ' active' : '');
+      sw.style.background = col;
+      sw.addEventListener('click', () => {
+        selectedColor = col;
+        if (profile.equippedSkin === 'dubai_gold') {
+          profile.equippedSkin = 'stock';
+          renderSkins();
+        }
+        if (!profile.carColors) profile.carColors = {};
+        profile.carColors[selectedCar.id] = col;
+        saveProfile();
+        rebuildPlayerCarMesh();
+        renderCarDetails();
+      });
+      colorSwatchesEl.appendChild(sw);
+    }
+
+    const t = getCarTuning(selectedCar.id);
+    const labels = [
+      ['Швидкість', Math.min(100, selectedCar.stats.speed + (t.engine - 1) * 3)],
+      ['Прискорення', Math.min(100, selectedCar.stats.accel + (t.engine - 1) * 3)],
+      ['Дріфт-кут', Math.min(100, selectedCar.stats.drift + (t.suspension - 1) * 2)],
+      ['Контроль', Math.min(100, selectedCar.stats.control + (t.tires - 1) * 2)]
+    ];
+    carStatsEl.innerHTML = labels
+      .map(
+        ([label, val]) => `
+      <div class="stat-item">
+        <div class="stat-label"><span>${label}</span><span>${val}</span></div>
+        <div class="stat-bar"><div class="stat-fill" style="width:${val}%"></div></div>
+      </div>`
+      )
+      .join('');
+  }
+
+  function renderSkins() {
+    skinListEl.innerHTML = '';
+    for (const skin of window.SKINS) {
+      const owned = profile.ownedSkins.includes(skin.id);
+      const equipped = profile.equippedSkin === skin.id;
+      const item = document.createElement('div');
+      item.className = 'shop-item' + (equipped ? ' equipped' : '');
+
+      let btnHtml = '';
+      if (equipped) {
+        btnHtml = `<button class="shop-btn active-badge" disabled>✓ Обрано</button>`;
+      } else if (owned) {
+        btnHtml = `<button class="shop-btn equip">Одягти</button>`;
+      } else {
+        const canAfford = profile.coins >= skin.price;
+        btnHtml = `<button class="shop-btn" ${canAfford ? '' : 'disabled'}>${skin.price} 🪙</button>`;
+      }
+
+      item.innerHTML = `
+        <div class="shop-info">
+          <h4>${skin.name}</h4>
+          <p>${skin.desc}</p>
+        </div>
+        ${btnHtml}
+      `;
+
+      const btn = item.querySelector('button');
+      if (!equipped) {
+        btn.addEventListener('click', () => {
+          if (owned) {
+            profile.equippedSkin = skin.id;
+          } else if (profile.coins >= skin.price) {
+            profile.coins -= skin.price;
+            profile.ownedSkins.push(skin.id);
+            profile.equippedSkin = skin.id;
+            window.soundEngine.playBankChime();
+          }
+          saveProfile();
+          rebuildPlayerCarMesh();
+          renderSkins();
+        });
+      }
+      skinListEl.appendChild(item);
+    }
+  }
+
+  function renderTuning() {
+    tuningListEl.innerHTML = '';
+    const t = getCarTuning(selectedCar.id);
+
+    // Performance upgrades
+    for (const upg of window.TUNING_UPGRADES) {
+      const lvl = t[upg.id] || 1;
+      const isMax = lvl >= upg.maxLevel;
+      const nextPrice = isMax ? 0 : upg.prices[lvl];
+      const canAfford = profile.coins >= nextPrice;
+
+      const item = document.createElement('div');
+      item.className = 'shop-item';
+      item.innerHTML = `
+        <div class="shop-info">
+          <h4>${upg.name} • <span style="color:#08d9d6">Lv.${lvl}/${upg.maxLevel}</span></h4>
+          <p>${upg.desc}</p>
+        </div>
+        <button class="shop-btn ${isMax ? 'active-badge' : ''}" ${isMax || !canAfford ? 'disabled' : ''}>
+          ${isMax ? 'МАКС' : `Прокачати ${nextPrice} 🪙`}
+        </button>
+      `;
+
+      const btn = item.querySelector('button');
+      if (!isMax) {
+        btn.addEventListener('click', () => {
+          if (profile.coins >= nextPrice) {
+            profile.coins -= nextPrice;
+            t[upg.id] = lvl + 1;
+            window.soundEngine.playBankChime();
+            saveProfile();
+            renderTuning();
+            renderCarDetails();
+          }
+        });
+      }
+      tuningListEl.appendChild(item);
+    }
+
+    // Visual tuning mods
+    for (const mod of window.VISUAL_MODS) {
+      const owned = !!profile.ownedMods[mod.id];
+      const equipped = !!profile.equippedMods[mod.id];
+
+      const item = document.createElement('div');
+      item.className = 'shop-item' + (equipped ? ' equipped' : '');
+
+      let btnHtml = '';
+      if (owned) {
+        btnHtml = `<button class="shop-btn equip">${equipped ? 'Зняти' : 'Встановити'}</button>`;
+      } else {
+        const canAfford = profile.coins >= mod.price;
+        btnHtml = `<button class="shop-btn" ${canAfford ? '' : 'disabled'}>${mod.price} 🪙</button>`;
+      }
+
+      item.innerHTML = `
+        <div class="shop-info">
+          <h4>${mod.name}</h4>
+          <p>${mod.desc}</p>
+        </div>
+        ${btnHtml}
+      `;
+
+      item.querySelector('button').addEventListener('click', () => {
+        if (owned) {
+          profile.equippedMods[mod.id] = !equipped;
+        } else if (profile.coins >= mod.price) {
+          profile.coins -= mod.price;
+          profile.ownedMods[mod.id] = true;
+          profile.equippedMods[mod.id] = true;
+          window.soundEngine.playBankChime();
+        }
+        saveProfile();
+        rebuildPlayerCarMesh();
+        renderTuning();
+      });
+
+      tuningListEl.appendChild(item);
+    }
+  }
+
+  function renderMaps() {
+    const records = profile.records || {};
+    const bestGlobal = Object.values(records).reduce((m, v) => Math.max(m, v), 0);
+    globalBestScoreEl.textContent = bestGlobal.toLocaleString('uk-UA');
+
+    mapListEl.innerHTML = '';
+    for (const map of window.MAPS) {
+      const best = records[map.id] || 0;
+      const card = document.createElement('div');
+      card.className = 'map-card' + (map.id === selectedMap.id ? ' selected' : '');
+      card.innerHTML = `
+        <div class="map-info">
+          <div class="map-icon">${map.icon}</div>
+          <div>
+            <div class="map-name">${map.name}</div>
+            <div class="map-desc">${map.desc}</div>
+          </div>
+        </div>
+        <div class="map-meta">
+          <div class="map-grip">${map.gripLabel}</div>
+          <div class="map-best">Рекорд: ${best.toLocaleString('uk-UA')}</div>
+        </div>
+      `;
+      card.addEventListener('click', () => {
+        selectedMap = map;
+        if (map.id === 'city_highway' && gameMode !== 'rules') {
+          gameMode = 'rules';
+          document.querySelectorAll('.mode-btn').forEach((b) => {
+            b.classList.toggle('active', b.dataset.mode === 'rules');
+          });
+        }
+        loadTrack(map);
+        renderMaps();
+      });
+      mapListEl.appendChild(card);
+    }
+  }
+
+  // Mode buttons
+  document.querySelectorAll('.mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      gameMode = btn.dataset.mode;
+      if (gameMode === 'rules') {
+        const cityMap = window.MAPS.find((m) => m.id === 'city_highway');
+        if (cityMap && selectedMap.id !== cityMap.id) {
+          selectedMap = cityMap;
+          loadTrack(cityMap);
+          renderMaps();
+        }
+      }
+    });
+  });
+
+  // Sound toggle
+  function updateSoundButtons() {
+    const text = window.soundEngine.enabled ? '🔊 Звук: УВІМК' : '🔇 Звук: ВИМК';
+    document.getElementById('soundToggleMenu').textContent = text;
+    document.getElementById('soundToggleHud').textContent = window.soundEngine.enabled ? '🔊' : '🔇';
+  }
+
+  function toggleSound() {
+    window.soundEngine.resume();
+    window.soundEngine.setEnabled(!window.soundEngine.enabled);
+    updateSoundButtons();
+  }
+
+  document.getElementById('soundToggleMenu').addEventListener('click', toggleSound);
+  document.getElementById('soundToggleHud').addEventListener('click', toggleSound);
+
+  // Camera toggle
+  function cycleCamera() {
+    cameraModeIdx = (cameraModeIdx + 1) % CAMERA_MODES.length;
+    cameraToggleHud.textContent = CAMERA_MODES[cameraModeIdx].label;
+  }
+  cameraToggleHud.addEventListener('click', cycleCamera);
+
+  // Load 3D track & AI rivals
+  function clearEffects() {
+    for (const p of smokeParticles) scene.remove(p.mesh);
+    for (const s of skidMeshes) scene.remove(s);
+    smokeParticles = [];
+    skidMeshes = [];
+  }
+
+  function loadTrack(map) {
+    if (trackGroup) scene.remove(trackGroup);
+    for (const r of aiRivals) scene.remove(r.mesh);
+    clearEffects();
+
+    scene.background = new THREE.Color(map.skyColor);
+    scene.fog = new THREE.Fog(map.fogColor, 90, 380);
+
+    trackSamples = window.buildTrackSamples(map, 26);
+    trackGroup = window.build3DTrack(map, trackSamples);
+    scene.add(trackGroup);
+
+    // Spawn AI cars: 6 rule-obeying traffic cars on City+Highway, 2 drift rivals on other tracks
+    if (map.id === 'city_highway') {
+      const colors = ['#94a3b8', '#dc2626', '#f8fafc', '#1d4ed8', '#f59e0b', '#22c55e'];
+      const offsets = [-4.2, 4.2, -4.5, 4.5, -4.0, 4.0];
+      aiRivals = offsets.map((off, i) => ({
+        idx: Math.floor((i / 6) * trackSamples.length),
+        offset: off,
+        speed: i % 2 === 0 ? 12.5 : 14.0,
+        curSpeed: 12.5,
+        hitCooldown: 0,
+        mesh: window.build3DCar(window.CARS[i % window.CARS.length], colors[i], 'stock', {})
+      }));
+    } else {
+      aiRivals = [
+        {
+          idx: 18,
+          offset: -4.2,
+          speed: 38,
+          curSpeed: 38,
+          hitCooldown: 0,
+          mesh: window.build3DCar(window.CARS[1], '#94a3b8', 'stock', {})
+        },
+        {
+          idx: 44,
+          offset: 4.2,
+          speed: 36,
+          curSpeed: 36,
+          hitCooldown: 0,
+          mesh: window.build3DCar(window.CARS[2], '#dc2626', 'racing_livery', {})
+        }
+      ];
+    }
+    for (const r of aiRivals) scene.add(r.mesh);
+
+    resetPlayer();
+  }
+
+  function resetPlayer() {
+    const p0 = trackSamples[0];
+    const p1 = trackSamples[1];
+    player.x = p0.x;
+    player.z = p0.z;
+    player.angle = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+    player.vx = 0;
+    player.vz = 0;
+    player.steer = 0;
+    player.nitro = 100;
+    player.isDrifting = false;
+    player.slipAngleDeg = 0;
+    player.engineOn = false;
+    player.stalled = false;
+    player.gearIdx = 1; // 'N'
+    player.rpm = 0;
+    player.turnSignal = 'none';
+    player.blinkTimer = 0;
+    player.blinkLit = false;
+
+    totalScore = 0;
+    sessionCoins = 0;
+    currentDriftPoints = 0;
+    driftMultiplier = 1.0;
+    driftGraceTimer = 0;
+    maxDriftAngle = 0;
+    timeRemaining = 120;
+    freeTimeElapsed = 0;
+    lapMaxIdx = 0;
+    fineCooldown = 0;
+    offRoadCooldown = 0;
+
+    if (playerCarMesh) {
+      playerCarMesh.position.set(player.x, 0, player.z);
+      playerCarMesh.rotation.y = player.angle;
+    }
+  }
+
+  function startRace() {
+    window.soundEngine.resume();
+    clearEffects();
+    resetPlayer();
+    gameState = 'playing';
+    menuOverlay.classList.add('hidden');
+    finishModal.classList.add('hidden');
+    hud.classList.remove('hidden');
+
+    hudBestMap.textContent = `Рекорд траси: ${(profile.records[selectedMap.id] || 0).toLocaleString('uk-UA')}`;
+    hudModeLabel.textContent = gameMode === 'drift' ? 'ЧАС' : (gameMode === 'rules' ? 'ПДР: МІСТО + ТРАСА' : 'ВІЛЬНИЙ ЗАЇЗД');
+    rulesBanner.classList.toggle('hidden', gameMode !== 'rules');
+    cameraToggleHud.textContent = CAMERA_MODES[cameraModeIdx].label;
+    if (gameMode === 'rules') {
+      showToast('Заведіть двигун [I], дотримуйтесь ПДР!', 3.0, 'Заведіть двигун і дотримуйтесь правил дорожнього руху');
+    }
+  }
+
+  function finishRace() {
+    bankDriftPoints();
+    gameState = 'finished';
+    window.soundEngine.update(0, false, 0, false, false);
+
+    const prev = profile.records[selectedMap.id] || 0;
+    const isRecord = totalScore > prev;
+    if (isRecord) {
+      profile.records[selectedMap.id] = Math.floor(totalScore);
+    }
+
+    const bonusCoins = Math.floor(totalScore / 150) + (isRecord ? 50 : 0);
+    sessionCoins += bonusCoins;
+    profile.coins += bonusCoins;
+    saveProfile();
+
+    finalScoreEl.textContent = Math.floor(totalScore).toLocaleString('uk-UA');
+    finalCoinsEarnedEl.textContent = `+${sessionCoins} 🪙`;
+    finalMaxAngleEl.textContent = `${Math.round(maxDriftAngle)}°`;
+    newRecordBanner.classList.toggle('hidden', !isRecord);
+
+    hud.classList.add('hidden');
+    finishModal.classList.remove('hidden');
+    renderMaps();
+  }
+
+  function exitToMenu() {
+    bankDriftPoints();
+    gameState = 'menu';
+    window.soundEngine.update(0, false, 0, false, false);
+    hud.classList.add('hidden');
+    finishModal.classList.add('hidden');
+    menuOverlay.classList.remove('hidden');
+    resetPlayer();
+    renderMaps();
+  }
+
+  document.getElementById('startRaceBtn').addEventListener('click', startRace);
+  document.getElementById('playAgainBtn').addEventListener('click', startRace);
+  document.getElementById('backToGarageBtn').addEventListener('click', exitToMenu);
+  document.getElementById('exitToMenuBtn').addEventListener('click', exitToMenu);
+  document.getElementById('restartBtn').addEventListener('click', startRace);
+
+  function toggleControlsModal(force) {
+    const isHidden = controlsModal.classList.contains('hidden');
+    const show = typeof force === 'boolean' ? force : isHidden;
+    controlsModal.classList.toggle('hidden', !show);
+  }
+  document.getElementById('controlsBtnMenu').addEventListener('click', () => toggleControlsModal(true));
+  document.getElementById('controlsBtnHud').addEventListener('click', () => toggleControlsModal(true));
+  document.getElementById('closeControlsBtn').addEventListener('click', () => toggleControlsModal(false));
+
+  function shiftGear(dir) {
+    if (!keys.clutch) {
+      showToast('Витисніть зчеплення [V] щоб перемкнути передачу!', 2.2, 'Витисніть зчеплення');
+      return;
+    }
+    const nextIdx = Math.max(0, Math.min(GEARS.length - 1, player.gearIdx + dir));
+    if (nextIdx !== player.gearIdx) {
+      player.gearIdx = nextIdx;
+      window.soundEngine.playBlinkerClick(true);
+    }
+  }
+
+  function toggleIgnition() {
+    window.soundEngine.resume();
+    if (player.engineOn) {
+      player.engineOn = false;
+      player.stalled = false;
+      showToast('Двигун вимкнено', 1.4);
+    } else {
+      player.engineOn = true;
+      player.stalled = false;
+      player.rpm = 950;
+      window.soundEngine.playBankChime();
+      showToast('Двигун заведено! Затисніть [V] + [E] (1-ша передача)', 2.5);
+    }
+  }
+
+  function toggleSignal(sig) {
+    window.soundEngine.resume();
+    player.turnSignal = player.turnSignal === sig ? 'none' : sig;
+    player.blinkTimer = 0;
+    player.blinkLit = player.turnSignal !== 'none';
+    if (player.blinkLit) window.soundEngine.playBlinkerClick(true);
+  }
+
+  // Keyboard listeners
+  function handleKey(e, down) {
+    const code = e.code;
+    if (code === 'KeyW' || code === 'ArrowUp') keys.up = down;
+    if (code === 'KeyS' || code === 'ArrowDown') keys.down = down;
+    if (code === 'KeyA' || code === 'ArrowLeft') keys.left = down;
+    if (code === 'KeyD' || code === 'ArrowRight') keys.right = down;
+    if (down && (code === 'Digit5' || code === 'Numpad5') && gameState === 'playing') {
+      player.steer = 0;
+    }
+    if (code === 'KeyV' || code === 'ControlLeft' || code === 'ControlRight') keys.clutch = down;
+    if (code === 'Space') {
+      keys.handbrake = down;
+      if (gameState === 'playing') e.preventDefault();
+    }
+    if (code === 'ShiftLeft' || code === 'ShiftRight') keys.nitro = down;
+
+    if (down && code === 'KeyH') {
+      toggleControlsModal();
+      return;
+    }
+
+    if (down && gameState === 'playing') {
+      if (code === 'KeyI') toggleIgnition();
+      if (code === 'KeyE') shiftGear(1);
+      if (code === 'KeyQ') shiftGear(-1);
+      if (code === 'KeyZ') toggleSignal('left');
+      if (code === 'KeyX') toggleSignal('right');
+      if (code === 'KeyB') toggleSignal('hazard');
+      if (code === 'KeyC') cycleCamera();
+      if (code === 'Escape') {
+        if (!controlsModal.classList.contains('hidden')) toggleControlsModal(false);
+        else exitToMenu();
+      }
+    }
+  }
+  window.addEventListener('keydown', (e) => handleKey(e, true));
+  window.addEventListener('keyup', (e) => handleKey(e, false));
+
+  document.querySelectorAll('.touch-btn').forEach((btn) => {
+    const k = btn.dataset.key;
+    btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[k] = true; });
+    btn.addEventListener('touchend', (e) => { e.preventDefault(); keys[k] = false; });
+  });
+
+  function bankDriftPoints() {
+    if (currentDriftPoints > 0) {
+      const t = getCarTuning(selectedCar.id);
+      const tireBonus = 1 + (t.tires - 1) * 0.1;
+      const banked = currentDriftPoints * driftMultiplier * tireBonus;
+      totalScore += banked;
+
+      const earned = Math.floor(banked / 85);
+      if (earned > 0) {
+        profile.coins += earned;
+        sessionCoins += earned;
+        saveProfile();
+      }
+      if (banked > 150) window.soundEngine.playBankChime();
+    }
+    currentDriftPoints = 0;
+    driftMultiplier = 1.0;
+    driftGraceTimer = 0;
+  }
+
+  function getNearestTrackPoint(x, z) {
+    let minD2 = Infinity;
+    let nearest = trackSamples[0];
+    for (let i = 0; i < trackSamples.length; i += 2) {
+      const s = trackSamples[i];
+      const d2 = (x - s.x) ** 2 + (z - s.z) ** 2;
+      if (d2 < minD2) {
+        minD2 = d2;
+        nearest = s;
+      }
+    }
+    return { dist: Math.sqrt(minD2), nearest };
+  }
+
+  const smokeGeo = new THREE.SphereGeometry(0.45, 7, 7);
+  const skidGeo = new THREE.PlaneGeometry(0.35, 0.9);
+  skidGeo.rotateX(-Math.PI / 2);
+
+  function spawnSmoke(x, z) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: selectedMap.smokeColor,
+      transparent: true,
+      opacity: 0.48
+    });
+    const mesh = new THREE.Mesh(smokeGeo, mat);
+    mesh.position.set(x + (Math.random() - 0.5) * 0.7, 0.35, z + (Math.random() - 0.5) * 0.7);
+    scene.add(mesh);
+    smokeParticles.push({ mesh, life: 0.65, maxLife: 0.65 });
+  }
+
+  function spawnSkid(x, z, angle) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0x0a0a0c, transparent: true, opacity: 0.55 });
+    const mesh = new THREE.Mesh(skidGeo, mat);
+    mesh.position.set(x, 0.04, z);
+    mesh.rotation.y = angle;
+    scene.add(mesh);
+    skidMeshes.push(mesh);
+    if (skidMeshes.length > 260) {
+      const old = skidMeshes.shift();
+      scene.remove(old);
+    }
+  }
+
+  // Physics update (1 unit = 1 meter)
+  function updatePlayer(dt) {
+    const phys = selectedCar.physics;
+    const t = getCarTuning(selectedCar.id);
+    const gripScale = selectedMap.gripFactor;
+
+    // Realistic sports car acceleration (~8.5 to 11.5 m/s², 0-100 km/h in ~3.5-4.5s)
+    const maxSpd = (phys.maxSpeed / 8.0) * (1 + (t.engine - 1) * 0.05);
+    const accel = (phys.accel / 55.0) * (1 + (t.engine - 1) * 0.07);
+    const turnSpd = phys.turnSpeed * (1 + (t.suspension - 1) * 0.06);
+    const nitroPow = phys.nitroPower * (1 + (t.nitro - 1) * 0.05);
+    const nitroRegen = 1 + (t.nitro - 1) * 0.15;
+
+    // Forward vector (+Z when angle = 0)
+    const fx = Math.sin(player.angle);
+    const fz = Math.cos(player.angle);
+    const rx = fz;
+    const rz = -fx;
+
+    let forwardVel = player.vx * fx + player.vz * fz;
+    let lateralVel = player.vx * rx + player.vz * rz;
+
+    const isNitro = keys.nitro && player.nitro > 1 && keys.up && player.engineOn && !keys.clutch && GEARS[player.gearIdx] !== 'N';
+    if (isNitro) {
+      player.nitro = Math.max(0, player.nitro - 26 * dt);
+    } else {
+      player.nitro = Math.min(100, player.nitro + (player.isDrifting ? 15 : 5) * nitroRegen * dt);
+    }
+
+    const gear = GEARS[player.gearIdx];
+    const gearInfo = GEAR_RATIOS[gear];
+    const nitroMult = isNitro ? nitroPow : 1.0;
+
+    // Warn if pressing gas with engine off
+    if (keys.up && !player.engineOn && toastTimer <= 0) {
+      showToast('Двигун вимкнено! Натисніть [I] щоб завести', 2.0, 'Спочатку заведіть двигун');
+    }
+
+    // Engine RPM & Realistic Clutch / Gear / Stall Logic
+    if (!player.engineOn) {
+      player.rpm = Math.max(0, player.rpm - 2500 * dt);
+    } else if (gear === 'N' || keys.clutch) {
+      // Free-revving in Neutral or with Clutch depressed
+      const targetRpm = keys.up ? 7600 : 900;
+      player.rpm += (targetRpm - player.rpm) * Math.min(1, 6 * dt);
+    } else {
+      // Engaged in gear without clutch
+      const speedRatioInGear = Math.min(1.15, Math.abs(forwardVel) / (gearInfo.maxSpd || 1));
+      const wheelRpm = 850 + speedRatioInGear * 6800;
+      player.rpm += (wheelRpm - player.rpm) * Math.min(1, 8 * dt);
+
+      // Stall check: launching from low speed in gear without gas or in too high a gear!
+      const highGearLaunch = (gear === '3' || gear === '4' || gear === '5' || gear === '6') && Math.abs(forwardVel) < 4;
+      if ((Math.abs(forwardVel) < 2.2 && !keys.up) || highGearLaunch) {
+        player.engineOn = false;
+        player.stalled = true;
+        player.rpm = 0;
+        showToast('Двигун заглох! Натисніть [I], тримайте [V] і додайте газ [W]', 2.8);
+      }
+    }
+
+    // Acceleration / Braking
+    if (player.engineOn && !keys.clutch && gear !== 'N') {
+      const gearTop = Math.min(maxSpd, gearInfo.maxSpd * (1 + (t.engine - 1) * 0.06)) * nitroMult;
+      if (gear === 'R') {
+        if (keys.up) forwardVel -= accel * 0.9 * dt;
+        if (forwardVel < -gearTop) forwardVel = -gearTop;
+      } else {
+        if (keys.up && forwardVel < gearTop) {
+          forwardVel = Math.min(gearTop, forwardVel + accel * gearInfo.torque * nitroMult * dt);
+        }
+        if (forwardVel > gearTop) {
+          forwardVel -= accel * 1.4 * dt; // strong engine braking above gear cap
+        }
+      }
+    } else {
+      // Coasting when clutch in / neutral / engine off
+      forwardVel *= Math.pow(0.68, dt);
+    }
+
+    if (keys.down) {
+      // Foot brake always slows down the car
+      if (forwardVel > 0.5) forwardVel = Math.max(0, forwardVel - accel * 2.4 * dt);
+      else if (forwardVel < -0.5) forwardVel = Math.min(0, forwardVel + accel * 2.4 * dt);
+    } else if (!keys.up) {
+      forwardVel *= Math.pow(0.65, dt);
+    }
+
+    // Turn Signal Blinker Timer & 3D Lamps
+    if (player.turnSignal !== 'none') {
+      player.blinkTimer += dt;
+      if (player.blinkTimer >= 0.42) {
+        player.blinkTimer = 0;
+        player.blinkLit = !player.blinkLit;
+        window.soundEngine.playBlinkerClick(player.blinkLit);
+      }
+    } else {
+      player.blinkLit = false;
+    }
+
+    if (toastTimer > 0) {
+      toastTimer -= dt;
+      if (toastTimer <= 0) hudAlertToast.classList.add('hidden');
+    }
+
+    // Manual steering without auto-centering (A/Left = left, D/Right = right; 5 = center)
+    const steerInput = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
+    if (steerInput !== 0) {
+      player.steer = THREE.MathUtils.clamp(player.steer + steerInput * 2.5 * dt, -1, 1);
+    }
+
+    const curSpd = Math.hypot(player.vx, player.vz);
+    const speedFactor = Math.min(1, curSpd / 6);
+    const highSpeedDamp = 1 / (1 + curSpd * 0.018); // smoother, less twitchy at high speed
+    const reverseSign = forwardVel >= -1 ? 1 : -1;
+    const driftTurnBoost = keys.handbrake ? 1.25 : 1.0;
+    player.angle += player.steer * (turnSpd * 0.85) * speedFactor * highSpeedDamp * reverseSign * driftTurnBoost * dt;
+
+    const speed = Math.hypot(forwardVel, lateralVel);
+    const slipRad = speed > 2 ? Math.atan2(Math.abs(lateralVel), Math.abs(forwardVel) + 0.5) : 0;
+    const slipDeg = (slipRad * 180) / Math.PI;
+    player.slipAngleDeg = slipDeg;
+
+    let currentGrip = phys.lateralGrip * gripScale;
+    if (keys.handbrake) {
+      currentGrip = phys.handbrakeGrip * gripScale * 0.75;
+      forwardVel *= Math.pow(0.82, dt);
+    } else if (slipDeg > 10) {
+      currentGrip = phys.driftGrip * gripScale * 0.85;
+    }
+    lateralVel *= Math.exp(-currentGrip * dt);
+
+    const nfx = Math.sin(player.angle);
+    const nfz = Math.cos(player.angle);
+    const nrx = nfz;
+    const nrz = -nfx;
+
+    player.vx = nfx * forwardVel + nrx * lateralVel;
+    player.vz = nfz * forwardVel + nrz * lateralVel;
+
+    player.x += player.vx * dt;
+    player.z += player.vz * dt;
+
+    // Track boundary bounce
+    const { dist, nearest } = getNearestTrackPoint(player.x, player.z);
+    const maxOffset = selectedMap.roadWidth * 0.5 + 1.8;
+    if (dist > maxOffset) {
+      const nx = (nearest.x - player.x) / (dist || 1);
+      const nz = (nearest.z - player.z) / (dist || 1);
+      player.x += nx * (dist - maxOffset);
+      player.z += nz * (dist - maxOffset);
+      player.vx *= 0.78;
+      player.vz *= 0.78;
+    }
+
+    // Traffic Rules & Voice Instructor Logic (when in 'rules' mode)
+    const totalSpeed = Math.hypot(player.vx, player.vz);
+    const speedKmhNow = Math.round(totalSpeed * 3.6);
+    if (fineCooldown > 0) fineCooldown -= dt;
+
+    // Lap completion check (+20 coins per completed lap!)
+    let nearestSampleIdx = 0;
+    let bestD2 = Infinity;
+    for (let i = 0; i < trackSamples.length; i += 2) {
+      const d2 = (player.x - trackSamples[i].x) ** 2 + (player.z - trackSamples[i].z) ** 2;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        nearestSampleIdx = i;
+      }
+    }
+    if (nearestSampleIdx > lapMaxIdx && nearestSampleIdx < trackSamples.length * 0.92) {
+      lapMaxIdx = nearestSampleIdx;
+    }
+    if (lapMaxIdx > trackSamples.length * 0.72 && nearestSampleIdx < trackSamples.length * 0.08) {
+      lapMaxIdx = 0;
+      profile.coins += 5;
+      sessionCoins += 5;
+      saveProfile();
+      window.soundEngine.playBankChime();
+      showToast('🏁 Коло пройдено! Нагорода +5 🪙', 3.0, 'Вітаю! Коло пройдено, нараховано п’ять монет');
+    }
+
+    if (gameMode === 'rules') {
+      const inCity = player.x < 10;
+      const limit = inCity ? 50 : 110;
+      rulesZoneBadge.textContent = inCity ? '🏙️ МІСТО' : '🛣️ ЗА МІСТОМ';
+      rulesSpeedLimit.textContent = String(limit);
+
+      if (offRoadCooldown > 0) offRoadCooldown -= dt;
+      if (dist > selectedMap.roadWidth * 0.5 && speedKmhNow > 3 && offRoadCooldown <= 0) {
+        offRoadCooldown = 3.0;
+        fineCooldown = 0;
+        applyFine("🚧 З'їзд з дороги!", "Штраф 5 монет! З'їзд з дороги, поверніться на асфальт");
+      } else if (speedKmhNow > limit + 5) {
+        applyFine(
+          `⚠️ Перевищення! Обмеження ${limit} км/год`,
+          `Штраф 5 монет! Знизьте швидкість, обмеження ${limit} кілометрів на годину`
+        );
+      } else if (Math.abs(player.steer) > 0.72 && speedKmhNow > 18 && player.turnSignal === 'none') {
+        applyFine('⚠️ Поворот без поворотника!', 'Штраф 5 монет! Увімкніть поворотник перед поворотом');
+      }
+
+      // Check 3D Traffic Lights (-5 coins if running red light)
+      const lights = trackGroup && trackGroup.userData.trafficLights ? trackGroup.userData.trafficLights : [];
+      let nearestLight = null;
+      let nearestDist = Infinity;
+      for (const tl of lights) {
+        const d = Math.hypot(player.x - tl.x, player.z - tl.z);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearestLight = tl;
+        }
+        if (d < 14 && tl.state === 'red' && speedKmhNow > 5 && tl.passedCooldown <= 0) {
+          tl.passedCooldown = 5;
+          fineCooldown = 0; // Always charge red-light fine immediately
+          applyFine('🛑 Проїзд на червоне світло!', 'Штраф 5 монет! Ви проїхали на червоне світло');
+        }
+      }
+      if (nearestLight && nearestDist < 55) {
+        rulesLightStatus.textContent = nearestLight.state === 'red' ? '🔴 ЧЕРВОНИЙ' : '🟢 ЗЕЛЕНИЙ';
+        rulesLightStatus.className = 'light-pill' + (nearestLight.state === 'red' ? ' red' : '');
+      } else {
+        rulesLightStatus.textContent = '🟢 ВІЛЬНО';
+        rulesLightStatus.className = 'light-pill';
+      }
+
+      // Check collision with pedestrians (-5 coins)
+      const peds = trackGroup && trackGroup.userData.pedestrians ? trackGroup.userData.pedestrians : [];
+      for (const p of peds) {
+        if (p.hitCooldown > 0) p.hitCooldown -= dt;
+        const dp = Math.hypot(player.x - p.mesh.position.x, player.z - p.mesh.position.z);
+        if (dp < 2.2 && speedKmhNow > 5 && p.hitCooldown <= 0) {
+          p.hitCooldown = 4;
+          fineCooldown = 0;
+          applyFine('🚨 Наїзд на пішохода!', 'Штраф 5 монет! Обережно, пішохід на дорозі');
+        }
+      }
+    }
+
+    // Collision with AI Traffic Cars (in rules mode: -5 coins fine!)
+    for (const r of aiRivals) {
+      if (r.hitCooldown > 0) r.hitCooldown -= dt;
+      const dx = player.x - r.mesh.position.x;
+      const dz = player.z - r.mesh.position.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 3.4 && d > 0.01) {
+        const push = 3.4 - d;
+        player.x += (dx / d) * push;
+        player.z += (dz / d) * push;
+        player.vx *= 0.5;
+        player.vz *= 0.5;
+        if (gameMode === 'rules' && r.hitCooldown <= 0) {
+          r.hitCooldown = 3.5;
+          fineCooldown = 0;
+          applyFine('💥 ДТП з іншим авто!', 'Штраф 5 монет! Зіткнення з автомобілем');
+        }
+      }
+    }
+
+    // Drift scoring
+    const driftingNow = totalSpeed > 6 && slipDeg > 8;
+    player.isDrifting = driftingNow;
+
+    if (driftingNow) {
+      driftGraceTimer = 1.15;
+      const ptsPerSec = slipDeg * 3.4 + totalSpeed * 3.2;
+      currentDriftPoints += ptsPerSec * dt;
+      driftMultiplier = Math.min(10, driftMultiplier + 0.35 * dt);
+      if (slipDeg > maxDriftAngle) maxDriftAngle = slipDeg;
+
+      const rearX = player.x - nfx * (phys.length * 0.34);
+      const rearZ = player.z - nfz * (phys.length * 0.34);
+      if (Math.random() < 0.65) spawnSmoke(rearX, rearZ);
+      if (Math.random() < 0.55) {
+        spawnSkid(rearX + nrx * 0.75, rearZ + nrz * 0.75, player.angle);
+        spawnSkid(rearX - nrx * 0.75, rearZ - nrz * 0.75, player.angle);
+      }
+    } else if (driftGraceTimer > 0) {
+      driftGraceTimer -= dt;
+      if (driftGraceTimer <= 0) bankDriftPoints();
+    }
+
+    // Update 3D car mesh visuals
+    playerCarMesh.position.set(player.x, 0, player.z);
+    playerCarMesh.rotation.y = player.angle;
+
+    const ud = playerCarMesh.userData;
+    player.wheelSpin += forwardVel * dt * 2.2;
+    for (const w of ud.wheels) {
+      w.tire.rotation.x = player.wheelSpin;
+      if (w.front) w.pivot.rotation.y = player.steer * 0.45;
+    }
+
+    // Realistic suspension body-roll & pitch
+    if (ud.bodyGroup) {
+      const targetRoll = THREE.MathUtils.clamp(-lateralVel * 0.008 - player.steer * 0.04, -0.09, 0.09);
+      const accelInput = (keys.up && player.engineOn && !keys.clutch ? -0.035 : 0) + (keys.down ? 0.05 : 0);
+      ud.bodyGroup.rotation.z += (targetRoll - ud.bodyGroup.rotation.z) * Math.min(1, 10 * dt);
+      ud.bodyGroup.rotation.x += (accelInput - ud.bodyGroup.rotation.x) * Math.min(1, 10 * dt);
+    }
+
+    // Dynamic speed FOV
+    const targetFov = 64 + Math.min(14, (totalSpeed / 60) * 14) + (isNitro ? 5 : 0);
+    if (Math.abs(camera.fov - targetFov) > 0.1) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, 6 * dt);
+      camera.updateProjectionMatrix();
+    }
+    ud.cockpitWheel.rotation.z = -player.steer * 1.2;
+    ud.tailMat.emissiveIntensity = keys.down || keys.handbrake || driftingNow ? 2.2 : 0.6;
+    for (const fl of ud.flames) {
+      fl.visible = isNitro;
+      if (isNitro) fl.scale.z = 0.8 + Math.random() * 0.7;
+    }
+
+    // 3D Turn Signal Lamps
+    const leftBlink = player.blinkLit && (player.turnSignal === 'left' || player.turnSignal === 'hazard');
+    const rightBlink = player.blinkLit && (player.turnSignal === 'right' || player.turnSignal === 'hazard');
+    if (ud.leftBlinkerMat) ud.leftBlinkerMat.emissiveIntensity = leftBlink ? 2.5 : 0;
+    if (ud.rightBlinkerMat) ud.rightBlinkerMat.emissiveIntensity = rightBlink ? 2.5 : 0;
+
+    // Live 3D Cockpit Dashboard Texture update
+    window.update3DCarDashboard(playerCarMesh, {
+      speedKmh: Math.round(totalSpeed * 3.6),
+      rpm: player.rpm,
+      gearLabel: GEARS[player.gearIdx],
+      engineOn: player.engineOn,
+      stalled: player.stalled,
+      clutch: keys.clutch,
+      leftBlink,
+      rightBlink
+    });
+
+    window.soundEngine.update(
+      player.engineOn ? Math.min(1, player.rpm / 7500) : 0,
+      driftingNow,
+      Math.min(1, slipDeg / 55),
+      isNitro,
+      player.engineOn
+    );
+  }
+
+  function updateRivals(dt) {
+    const len = trackSamples.length;
+    if (!len) return;
+    const lights = trackGroup && trackGroup.userData.trafficLights ? trackGroup.userData.trafficLights : [];
+
+    for (const r of aiRivals) {
+      if (!Number.isFinite(r.idx)) r.idx = 0;
+      if (!Number.isFinite(r.curSpeed)) r.curSpeed = r.speed || 12;
+
+      const curIdx = ((Math.floor(r.idx) % len) + len) % len;
+      let targetSpd = r.speed || 12;
+      if (selectedMap.id === 'city_highway') {
+        const pos = trackSamples[curIdx];
+        if (pos) {
+          targetSpd = pos.x < 10 ? 12.5 : 24.0;
+          for (const tl of lights) {
+            const d = Math.hypot(pos.x - tl.x, pos.z - tl.z);
+            if (d < 14 && tl.state === 'red') {
+              targetSpd = 0;
+              break;
+            }
+          }
+        }
+      }
+      r.curSpeed += (targetSpd - r.curSpeed) * Math.min(1, 4 * dt);
+      r.idx = (((r.idx + (r.curSpeed * dt) / 4.2) % len) + len) % len;
+
+      const i0 = Math.floor(r.idx) % len;
+      const i1 = (i0 + 1) % len;
+      const frac = r.idx - Math.floor(r.idx);
+      const p0 = trackSamples[i0];
+      const p1 = trackSamples[i1];
+      if (!p0 || !p1) continue;
+
+      const tx = p0.x + (p1.x - p0.x) * frac;
+      const tz = p0.z + (p1.z - p0.z) * frac;
+      const ang = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+
+      const nx = Math.cos(ang);
+      const nz = -Math.sin(ang);
+      r.mesh.position.set(tx + nx * r.offset, 0, tz + nz * r.offset);
+      r.mesh.rotation.y = ang + (selectedMap.id === 'city_highway' ? 0 : Math.sin(r.idx * 0.25) * 0.16);
+    }
+
+    // Animate 3D Pedestrians
+    const peds = trackGroup && trackGroup.userData.pedestrians ? trackGroup.userData.pedestrians : [];
+    for (const p of peds) {
+      let moving = false;
+      if (p.type === 'crosswalk') {
+        if (p.tl && p.tl.state === 'red') {
+          moving = true;
+          p.offset += p.dir * 2.2 * dt;
+          if (p.offset > p.halfW + 1.5) p.dir = -1;
+          if (p.offset < -p.halfW - 1.5) p.dir = 1;
+        }
+        p.mesh.position.set(p.cx + p.nx * p.offset, 0, p.cz + p.nz * p.offset);
+      } else {
+        moving = true;
+        if (!Number.isFinite(p.idx)) p.idx = 0;
+        p.idx = (((p.idx + 0.35 * dt) % len) + len) % len;
+        const sIdx = Math.floor(p.idx) % len;
+        const s = trackSamples[sIdx];
+        const next = trackSamples[(sIdx + 1) % len];
+        if (s && next) {
+          const ang = Math.atan2(next.x - s.x, next.z - s.z);
+          const nx = Math.cos(ang);
+          const nz = -Math.sin(ang);
+          p.mesh.position.set(s.x + nx * p.side * (p.halfW + 2.5), 0, s.z + nz * p.side * (p.halfW + 2.5));
+          p.mesh.rotation.y = ang;
+        }
+      }
+
+      if (moving) {
+        p.phase += dt * 7;
+        p.legL.rotation.x = Math.sin(p.phase) * 0.5;
+        p.legR.rotation.x = -Math.sin(p.phase) * 0.5;
+      } else {
+        p.legL.rotation.x = 0;
+        p.legR.rotation.x = 0;
+      }
+    }
+  }
+
+  function updateSmoke(dt) {
+    for (let i = smokeParticles.length - 1; i >= 0; i--) {
+      const p = smokeParticles[i];
+      p.life -= dt;
+      p.mesh.position.y += 1.4 * dt;
+      const s = 1 + (1 - p.life / p.maxLife) * 2.2;
+      p.mesh.scale.set(s, s, s);
+      p.mesh.material.opacity = Math.max(0, (p.life / p.maxLife) * 0.48);
+      if (p.life <= 0) {
+        scene.remove(p.mesh);
+        smokeParticles.splice(i, 1);
+      }
+    }
+  }
+
+  function updateCamera(dt) {
+    if (gameState === 'menu') {
+      if (playerCarMesh && playerCarMesh.userData.exteriorCabin) {
+        playerCarMesh.userData.exteriorCabin.visible = true;
+        playerCarMesh.userData.cockpitGroup.visible = false;
+      }
+      garageAngle += 0.45 * dt;
+      const cx = player.x + Math.sin(garageAngle) * 7.8;
+      const cz = player.z + Math.cos(garageAngle) * 7.8;
+      camera.position.set(cx, 2.8, cz);
+      camera.lookAt(player.x, 0.9, player.z);
+      return;
+    }
+
+    const mode = CAMERA_MODES[cameraModeIdx].id;
+    const fx = Math.sin(player.angle);
+    const fz = Math.cos(player.angle);
+
+    if (playerCarMesh && playerCarMesh.userData.exteriorCabin) {
+      playerCarMesh.userData.exteriorCabin.visible = mode !== 'first';
+      playerCarMesh.userData.cockpitGroup.visible = mode === 'first';
+    }
+
+    if (mode === 'first') {
+      // 1st-person cockpit view: seated behind dashboard & steering wheel, clear view over the hood
+      const eyeX = player.x - fx * 0.08;
+      const eyeZ = player.z - fz * 0.08;
+      camera.position.set(eyeX, 1.14, eyeZ);
+      camera.lookAt(player.x + fx * 25, 0.94, player.z + fz * 25);
+    } else if (mode === 'top') {
+      // Overhead top-down view
+      const targetX = player.x + player.vx * 0.15;
+      const targetZ = player.z + player.vz * 0.15;
+      camera.position.lerp(new THREE.Vector3(targetX, 46, targetZ + 4), Math.min(1, 8 * dt));
+      camera.lookAt(player.x, 0, player.z);
+    } else {
+      // 3rd-person dynamic chase camera
+      const targetPos = new THREE.Vector3(
+        player.x - fx * 9.5,
+        3.8,
+        player.z - fz * 9.5
+      );
+      camera.position.lerp(targetPos, Math.min(1, 7.5 * dt));
+      camera.lookAt(player.x + fx * 5, 1.0, player.z + fz * 5);
+    }
+  }
+
+  function updateHUD() {
+    const speedKmh = Math.round(Math.hypot(player.vx, player.vz) * 3.6);
+    hudSpeed.textContent = speedKmh;
+    hudNitroPct.textContent = `${Math.round(player.nitro)}%`;
+    hudNitroFill.style.width = `${player.nitro}%`;
+    hudTotalScore.textContent = Math.floor(totalScore).toLocaleString('uk-UA');
+
+    // Realistic Mechanics HUD
+    hudGear.textContent = GEARS[player.gearIdx];
+    hudRpmFill.style.width = `${Math.min(100, (player.rpm / 8000) * 100)}%`;
+    hudRpmText.textContent = `${Math.round(player.rpm)} ОБ/ХВ`;
+    const steerDeg = Math.round(-player.steer * 35);
+    hudSteerText.textContent = steerDeg === 0 ? 'КЕРМО: 0°' : (steerDeg < 0 ? `КЕРМО: ◀ ${Math.abs(steerDeg)}°` : `КЕРМО: ▶ ${steerDeg}°`);
+    pedalClutch.style.width = keys.clutch ? '100%' : '0%';
+    pedalGas.style.width = keys.up ? '100%' : '0%';
+    pedalBrake.style.width = keys.down ? '100%' : '0%';
+
+    const leftBlink = player.blinkLit && (player.turnSignal === 'left' || player.turnSignal === 'hazard');
+    const rightBlink = player.blinkLit && (player.turnSignal === 'right' || player.turnSignal === 'hazard');
+    indLeft.classList.toggle('lit', leftBlink);
+    indRight.classList.toggle('lit', rightBlink);
+
+    if (player.engineOn) {
+      indEngine.textContent = 'МОТОР: УВІМК';
+      indEngine.className = 'eng-badge on';
+    } else if (player.stalled) {
+      indEngine.textContent = 'ЗАГЛОХ [I]';
+      indEngine.className = 'eng-badge stall';
+    } else {
+      indEngine.textContent = 'МОТОР: ВИМК [I]';
+      indEngine.className = 'eng-badge off';
+    }
+
+    const tVal = gameMode === 'drift' ? timeRemaining : freeTimeElapsed;
+    const mins = Math.floor(tVal / 60);
+    const secs = Math.floor(tVal % 60);
+    hudTimer.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+    if (currentDriftPoints > 1 || player.isDrifting) {
+      driftBanner.classList.remove('hidden');
+      hudCurrentDrift.textContent = `+${Math.floor(currentDriftPoints).toLocaleString('uk-UA')}`;
+      hudMultiplier.textContent = `x${driftMultiplier.toFixed(1)}`;
+      hudDriftAngle.textContent = `${Math.round(player.slipAngleDeg)}°`;
+      driftAngleFill.style.width = `${Math.min(100, (player.slipAngleDeg / 65) * 100)}%`;
+
+      if (player.slipAngleDeg > 45) driftStatusText.textContent = '🔥 ШАЛЕНИЙ КУТ!';
+      else if (driftMultiplier >= 4) driftStatusText.textContent = '⚡ ДРІФТ-КОМБО!';
+      else driftStatusText.textContent = 'ДРІФТ!';
+    } else {
+      driftBanner.classList.add('hidden');
+    }
+  }
+
+  // Main 3D Loop
+  let lastTime = performance.now();
+  function animate(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    updateRivals(dt);
+    updateSmoke(dt);
+
+    // Animate 3D Traffic Lights
+    if (trackGroup && trackGroup.userData.trafficLights) {
+      for (const tl of trackGroup.userData.trafficLights) {
+        if (tl.passedCooldown > 0) tl.passedCooldown -= dt;
+        tl.timer += dt;
+        if (tl.timer >= 8) {
+          tl.timer = 0;
+          tl.state = tl.state === 'green' ? 'red' : 'green';
+          tl.redMat.color.setHex(tl.state === 'red' ? 0xef4444 : 0x450a0a);
+          tl.greenMat.color.setHex(tl.state === 'green' ? 0x22c55e : 0x14532d);
+        }
+      }
+    }
+
+    if (gameState === 'playing') {
+      updatePlayer(dt);
+      if (gameMode === 'drift') {
+        timeRemaining -= dt;
+        if (timeRemaining <= 0) {
+          timeRemaining = 0;
+          finishRace();
+        }
+      } else {
+        freeTimeElapsed += dt;
+      }
+      updateHUD();
+    }
+
+    updateCamera(dt);
+    renderer.render(scene, camera);
+    requestAnimationFrame(animate);
+  }
+
+  // Init
+  saveProfile();
+  renderCars();
+  renderCarDetails();
+  renderSkins();
+  renderTuning();
+  renderMaps();
+  loadTrack(selectedMap);
+  rebuildPlayerCarMesh();
+  updateSoundButtons();
+  requestAnimationFrame(animate);
+})();
