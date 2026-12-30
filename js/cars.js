@@ -548,11 +548,11 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   navStripe.rotation.y = Math.PI + 0.18;
   cockpitGroup.add(bezel, centerScreen, navStripe);
 
-  // Rearview Mirror at top of windshield
-  const mirrorMount = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.07, 0.04), darkMat);
-  mirrorMount.position.set(0, 1.31, 0.34);
-  const innerMirror = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.03), darkMat);
-  innerMirror.position.set(0, 1.27, 0.32);
+  // Rearview Mirror tucked neatly at the very top of the windshield
+  const mirrorMount = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.05, 0.03), darkMat);
+  mirrorMount.position.set(0, 1.39, 0.34);
+  const innerMirror = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.045, 0.025), darkMat);
+  innerMirror.position.set(0, 1.35, 0.32);
   cockpitGroup.add(mirrorMount, innerMirror);
 
   // Left & Right A-Pillars & Interior Door Trims
