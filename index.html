@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=26" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -72,6 +72,23 @@
               </div>
             </div>
             <div id="carStats" class="stats-grid"></div>
+            <div class="care-box">
+              <div class="care-meters">
+                <div class="care-meter">
+                  <div class="care-label"><span>🧼 Бруд</span><strong id="careDirtText">0%</strong></div>
+                  <div class="care-bar"><div id="careDirtFill" class="care-fill dirt"></div></div>
+                </div>
+                <div class="care-meter">
+                  <div class="care-label"><span>🩹 Подряпини</span><strong id="careScratchText">0%</strong></div>
+                  <div class="care-bar"><div id="careScratchFill" class="care-fill scratch"></div></div>
+                </div>
+                <div class="care-km"><span>🛣️ Пробіг</span><strong id="careMileageText">0.0 км</strong></div>
+              </div>
+              <div class="care-actions">
+                <button id="washCarBtn" type="button" class="care-btn wash">🚿 Помити • 25 🪙</button>
+                <button id="polishCarBtn" type="button" class="care-btn polish">🛠️ Полірувати • 40 🪙</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -155,8 +172,10 @@
           <span><kbd>I</kbd> Мотор</span>
           <span><kbd>V</kbd> Зчеплення</span>
           <span><kbd>E</kbd>/<kbd>Q</kbd> Передачі</span>
-          <span><kbd>A</kbd>/<kbd>D</kbd> Кермо (ручне)</span>
+          <span><kbd>A</kbd>/<kbd>D</kbd> Кермо</span>
           <span><kbd>Z</kbd>/<kbd>M</kbd>/<kbd>B</kbd> Поворотники</span>
+          <span><kbd>G</kbd> Сигнал</span>
+          <span><kbd>L</kbd> Фари</span>
           <span><kbd>C</kbd> Камера</span>
           <span><kbd>H</kbd> Кнопки</span>
         </div>
@@ -243,7 +262,13 @@
           <div class="signal-row">
             <span id="indLeft" class="sig-arrow">◀</span>
             <span id="indEngine" class="eng-badge off" title="Запалювання [I]">МОТОР: ВИМК [I]</span>
+            <span id="indHeadlights" class="light-ind on" title="Фари [L]">💡</span>
             <span id="indRight" class="sig-arrow">▶</span>
+          </div>
+          <div class="hud-wear-mini">
+            <span>🧼 <strong id="hudDirtPct">0%</strong></span>
+            <span>🩹 <strong id="hudScratchPct">0%</strong></span>
+            <span id="hudMileage">0.0 км</span>
           </div>
           <div class="nitro-container">
             <div class="nitro-header">
@@ -294,6 +319,7 @@
         <div class="ctrl-row"><span><kbd>Space</kbd></span><span>Ручне гальмо (Дріфт)</span></div>
         <div class="ctrl-row"><span><kbd>Shift</kbd></span><span>Нітро-прискорення</span></div>
         <div class="ctrl-row"><span><kbd>Z</kbd> / <kbd>M</kbd> / <kbd>B</kbd></span><span>Лівий поворотник / Правий поворотник / Аварійка</span></div>
+        <div class="ctrl-row"><span><kbd>G</kbd> / <kbd>L</kbd></span><span>Звуковий сигнал (клаксон) / Фари</span></div>
         <div class="ctrl-row"><span><kbd>C</kbd></span><span>Змінити камеру (3-тє лице / 1-ше лице / Зверху)</span></div>
         <div class="ctrl-row"><span><kbd>H</kbd></span><span>Відкрити / Закрити це меню кнопок</span></div>
       </div>
@@ -321,6 +347,10 @@
         </div>
       </div>
       <div id="newRecordBanner" class="new-record hidden">🏆 НОВИЙ РЕКОРД ТРАСИ!</div>
+      <div id="finishWearRow" class="finish-wear hidden">
+        <span id="finishWearSummary">🧼 Бруд: 0% • 🩹 Подряпини: 0%</span>
+        <button id="finishWashBtn" type="button" class="care-btn wash">🚿 Помити авто • 25 🪙</button>
+      </div>
       <div class="modal-actions">
         <button id="playAgainBtn" class="start-btn">ЩЕ РАЗ</button>
         <button id="backToGarageBtn" class="secondary-btn">В ГАРАЖ</button>
@@ -328,10 +358,10 @@
     </div>
   </div>
 
-  <script src="js/cars.js?v=24"></script>
-  <script src="js/maps.js?v=24"></script>
-  <script src="js/audio.js?v=24"></script>
-  <script src="js/multiplayer.js?v=24"></script>
-  <script src="js/game.js?v=24"></script>
+  <script src="js/cars.js?v=25"></script>
+  <script src="js/maps.js?v=25"></script>
+  <script src="js/audio.js?v=25"></script>
+  <script src="js/multiplayer.js?v=25"></script>
+  <script src="js/game.js?v=25"></script>
 </body>
 </html>
