@@ -1108,23 +1108,22 @@
       if (toastTimer <= 0) hudAlertToast.classList.add('hidden');
     }
 
-    // Track-tuned progressive Ackermann steering (smooth lane taps, confident corner carving for all track curves)
+    // Track-calibrated cornering steering (matches ~25-45m track corner radii smoothly without spinouts!)
     const steerInput = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
     if (steerInput !== 0) {
-      player.steer = THREE.MathUtils.clamp(player.steer + steerInput * 2.4 * dt, -1, 1);
+      player.steer = THREE.MathUtils.clamp(player.steer + steerInput * 2.8 * dt, -1, 1);
     } else {
-      player.steer *= Math.exp(-5.5 * dt);
+      player.steer *= Math.exp(-6.5 * dt);
       if (Math.abs(player.steer) < 0.01) player.steer = 0;
     }
 
     const curSpd = Math.hypot(player.vx, player.vz);
-    const progressiveSteer = Math.sign(player.steer) * Math.pow(Math.abs(player.steer), 1.22);
-    const maxSteerAngle = THREE.MathUtils.lerp(0.56, 0.27, Math.min(1, curSpd / 58));
-    const steerRad = progressiveSteer * maxSteerAngle;
-    const wheelbase = 2.55;
-    const driftTurnBoost = keys.handbrake ? 1.32 : 1.0;
+    const speedGate = Math.min(1, curSpd / 5.0);
+    const cornerTurnRate = 1.45 / (1 + curSpd * 0.012); // ~1.1-1.35 rad/s: carves almost every track corner naturally!
+    const reverseSign = forwardVel >= -0.5 ? 1 : -1;
+    const driftTurnBoost = keys.handbrake ? 1.45 : 1.0;
     if (curSpd > 0.3) {
-      player.angle += (forwardVel / wheelbase) * Math.sin(steerRad) * driftTurnBoost * dt;
+      player.angle += player.steer * cornerTurnRate * speedGate * reverseSign * driftTurnBoost * dt;
     }
 
     const speed = Math.hypot(forwardVel, lateralVel);
@@ -1132,12 +1131,12 @@
     const slipDeg = (slipRad * 180) / Math.PI;
     player.slipAngleDeg = slipDeg;
 
-    let currentGrip = phys.lateralGrip * gripScale;
+    let currentGrip = phys.lateralGrip * gripScale * 1.25;
     if (keys.handbrake) {
       currentGrip = phys.handbrakeGrip * gripScale * 0.75;
-      forwardVel *= Math.pow(0.82, dt);
-    } else if (slipDeg > 10) {
-      currentGrip = phys.driftGrip * gripScale * 0.85;
+      forwardVel *= Math.pow(0.84, dt);
+    } else if (slipDeg > 18) {
+      currentGrip = phys.driftGrip * gripScale * 0.9;
     }
     lateralVel *= Math.exp(-currentGrip * dt);
 
