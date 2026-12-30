@@ -287,6 +287,7 @@
   let scrapeCooldown = 0;
   let washCooldown = 0;
   let wearSaveTimer = 0;
+  let stallGraceTimer = 0;
   let lapMaxIdx = 0;
   function showToast(msg, duration = 2.4, speakText = null) {
     hudAlertToast.textContent = msg;
@@ -717,7 +718,13 @@
           document.querySelectorAll('.mode-btn').forEach((b) => {
             b.classList.toggle('active', b.dataset.mode === 'rules');
           });
+        } else if (map.id !== 'city_highway' && gameMode === 'rules') {
+          gameMode = 'drift';
+          document.querySelectorAll('.mode-btn').forEach((b) => {
+            b.classList.toggle('active', b.dataset.mode === 'drift');
+          });
         }
+        onlineQuickBar.classList.toggle('hidden', gameMode !== 'online');
         loadTrack(map);
         renderMaps();
       });
@@ -784,8 +791,14 @@
 
   // Load 3D track & AI rivals
   function clearEffects() {
-    for (const p of smokeParticles) scene.remove(p.mesh);
-    for (const s of skidMeshes) scene.remove(s);
+    for (const p of smokeParticles) {
+      scene.remove(p.mesh);
+      if (p.mesh.material) p.mesh.material.dispose();
+    }
+    for (const s of skidMeshes) {
+      scene.remove(s);
+      if (s.material) s.material.dispose();
+    }
     smokeParticles = [];
     skidMeshes = [];
   }
@@ -895,10 +908,19 @@
     player.backfireTimer = 0;
     player.wiperTimer = 0;
     player.wasAccelerating = false;
+    stallGraceTimer = 0.65;
 
     if (playerCarMesh) {
       playerCarMesh.position.set(player.x, 0, player.z);
       playerCarMesh.rotation.y = player.angle;
+      const ud = playerCarMesh.userData;
+      if (ud) {
+        if (ud.bodyGroup) ud.bodyGroup.rotation.set(0, 0, 0);
+        if (ud.wheels) ud.wheels.forEach((w) => { if (w.front) w.pivot.rotation.y = 0; });
+        if (ud.cockpitWheel) ud.cockpitWheel.rotation.z = 0;
+        if (ud.flames) ud.flames.forEach((f) => { f.visible = false; });
+        if (ud.brakeDiscMats) ud.brakeDiscMats.forEach((m) => { m.emissiveIntensity = 0; });
+      }
     }
   }
 
@@ -1108,6 +1130,11 @@
       }
     }
   }
+  function resetKeys() {
+    for (const k of Object.keys(keys)) keys[k] = false;
+    player.cruiseOn = false;
+  }
+  window.addEventListener('blur', resetKeys);
   window.addEventListener('keydown', (e) => handleKey(e, true));
   window.addEventListener('keyup', (e) => handleKey(e, false));
 
@@ -1248,11 +1275,14 @@
       const revTop = GEAR_RATIOS.R.maxSpd;
       forwardVel = Math.max(-revTop, forwardVel - accel * 1.1 * dt);
       player.rpm += (3200 - player.rpm) * Math.min(1, 6 * dt);
+      stallGraceTimer = 0.65;
     } else if (!player.engineOn) {
       player.rpm = Math.max(0, player.rpm - 2500 * dt);
+      stallGraceTimer = 0.65;
     } else if (gear === 'N' || keys.clutch) {
       const targetRpm = keys.up ? 7600 : 900;
       player.rpm += (targetRpm - player.rpm) * Math.min(1, 6 * dt);
+      stallGraceTimer = 0.65;
     } else {
       const speedRatioInGear = Math.min(1.15, Math.abs(forwardVel) / (gearInfo.maxSpd || 1));
       const wheelRpm = 900 + speedRatioInGear * 6700;
@@ -1266,9 +1296,10 @@
           player.gearIdx--;
         }
       } else {
-        // Manual stall check
+        if (stallGraceTimer > 0) stallGraceTimer -= dt;
+        // Manual stall check (with 0.65s launch grace so shifting & pressing gas doesn't insta-stall)
         const highGearLaunch = (gear === '3' || gear === '4' || gear === '5' || gear === '6') && Math.abs(forwardVel) < 4;
-        if ((Math.abs(forwardVel) < 2.2 && !keys.up) || highGearLaunch) {
+        if (stallGraceTimer <= 0 && ((Math.abs(forwardVel) < 1.8 && !keys.up) || highGearLaunch)) {
           player.engineOn = false;
           player.stalled = true;
           player.rpm = 0;
@@ -1668,7 +1699,7 @@
     window.update3DCarDashboard(playerCarMesh, {
       speedKmh: Math.round(totalSpeed * 3.6),
       rpm: player.rpm,
-      gearLabel: GEARS[player.gearIdx],
+      gearLabel: keys.reverse ? 'R' : GEARS[player.gearIdx],
       engineOn: player.engineOn,
       stalled: player.stalled,
       clutch: keys.clutch,
@@ -1933,7 +1964,7 @@
     hudTotalScore.textContent = Math.floor(totalScore).toLocaleString('uk-UA');
 
     // Realistic Mechanics HUD
-    hudGear.textContent = GEARS[player.gearIdx];
+    hudGear.textContent = keys.reverse ? 'R' : GEARS[player.gearIdx];
     hudRpmFill.style.width = `${Math.min(100, (player.rpm / 8000) * 100)}%`;
     hudRpmText.textContent = `${Math.round(player.rpm)} ОБ/ХВ`;
     const steerDeg = Math.round(-player.steer * 35);
