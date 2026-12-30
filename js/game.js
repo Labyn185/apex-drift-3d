@@ -1347,7 +1347,7 @@
       let dirSign = 1;
 
       if (policeWanted && gameState === 'playing') {
-        // Find exact nearest track sample to player (step 1)
+        // Find exact nearest track sample to player
         let playerIdx = 0;
         let bestD2 = Infinity;
         for (let i = 0; i < len; i++) {
@@ -1359,12 +1359,19 @@
         }
         const fwdDist = (playerIdx - pIdx + len) % len;
         const bwdDist = (pIdx - playerIdx + len) % len;
-        dirSign = fwdDist <= bwdDist ? 1 : -1;
-        targetSpd = 55.5; // Max 200 km/h!
-        // Smoothly match speed when very close so it doesn't overshoot/oscillate
-        const minStepDist = Math.min(fwdDist, bwdDist);
-        if (minStepDist < 2) {
-          targetSpd = Math.min(55.5, Math.hypot(player.vx, player.vz) + 12);
+        const playerSpd = Math.hypot(player.vx, player.vz);
+
+        // Always drive forward smoothly (never flip 180° back-and-forth!)
+        dirSign = 1;
+        if (bwdDist > 0 && bwdDist < 14) {
+          // Slightly ahead of player: slow down smoothly so player/police meet cleanly
+          targetSpd = Math.max(4, playerSpd - 14);
+        } else if (fwdDist <= 3) {
+          // Right behind player: match + slightly faster to pull alongside/catch
+          targetSpd = Math.min(55.5, playerSpd + 10);
+        } else {
+          // Chasing from behind: up to 200 km/h (55.5 m/s)
+          targetSpd = 55.5;
         }
       }
 
