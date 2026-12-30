@@ -1347,10 +1347,10 @@
       let dirSign = 1;
 
       if (policeWanted && gameState === 'playing') {
-        // Find shortest road direction toward player, max 200 km/h (55.5 m/s), obeying road rules!
+        // Find exact nearest track sample to player (step 1)
         let playerIdx = 0;
         let bestD2 = Infinity;
-        for (let i = 0; i < len; i += 2) {
+        for (let i = 0; i < len; i++) {
           const d2 = (player.x - trackSamples[i].x) ** 2 + (player.z - trackSamples[i].z) ** 2;
           if (d2 < bestD2) {
             bestD2 = d2;
@@ -1361,6 +1361,11 @@
         const bwdDist = (pIdx - playerIdx + len) % len;
         dirSign = fwdDist <= bwdDist ? 1 : -1;
         targetSpd = 55.5; // Max 200 km/h!
+        // Smoothly match speed when very close so it doesn't overshoot/oscillate
+        const minStepDist = Math.min(fwdDist, bwdDist);
+        if (minStepDist < 2) {
+          targetSpd = Math.min(55.5, Math.hypot(player.vx, player.vz) + 12);
+        }
       }
 
       // Obey red lights when patrolling (or even during pursuit, slow slightly for safety)
@@ -1392,9 +1397,9 @@
         let desiredOffset = -3.5;
         if (policeWanted && gameState === 'playing') {
           const playerLat = (player.x - tx) * nx + (player.z - tz) * nz;
-          desiredOffset = THREE.MathUtils.clamp(playerLat, -8.5, 8.5);
+          desiredOffset = THREE.MathUtils.clamp(playerLat, -9.5, 9.5);
         }
-        policeCar.offset += (desiredOffset - policeCar.offset) * Math.min(1, 3.0 * dt);
+        policeCar.offset += (desiredOffset - policeCar.offset) * Math.min(1, 5.0 * dt);
 
         policeCar.mesh.position.set(tx + nx * policeCar.offset, 0, tz + nz * policeCar.offset);
         policeCar.mesh.rotation.y = dirSign >= 0 ? ang : ang + Math.PI;
