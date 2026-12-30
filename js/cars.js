@@ -175,7 +175,10 @@ function createContactShadowTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-function createLicensePlateTexture(text = 'AA 7777 KA') {
+const PLATE_TEX_CACHE = {};
+function getLicensePlateTexture(text = 'APEX_UA') {
+  const clean = (text || 'APEX_UA').trim().toUpperCase().slice(0, 10) || 'APEX_UA';
+  if (PLATE_TEX_CACHE[clean]) return PLATE_TEX_CACHE[clean];
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 64;
@@ -190,15 +193,42 @@ function createLicensePlateTexture(text = 'AA 7777 KA') {
   ctx.lineWidth = 4;
   ctx.strokeRect(2, 2, 252, 60);
   ctx.fillStyle = '#0f172a';
-  ctx.font = 'bold 34px sans-serif';
+  ctx.font = clean.length > 7 ? 'bold 28px sans-serif' : 'bold 34px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 140, 34);
-  return new THREE.CanvasTexture(c);
+  ctx.fillText(clean, 140, 34);
+  const tex = new THREE.CanvasTexture(c);
+  PLATE_TEX_CACHE[clean] = tex;
+  return tex;
 }
 
+window.createNameTagSprite = function (nick) {
+  const THREE = window.THREE;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = 'rgba(10, 14, 22, 0.82)';
+  ctx.strokeStyle = '#08d9d6';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.roundRect(8, 8, 240, 48, 16);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 28px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText((nick || 'PLAYER').slice(0, 10), 128, 34);
+  const tex = new THREE.CanvasTexture(c);
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(2.8, 0.7, 1);
+  sprite.position.set(0, 1.95, 0);
+  return sprite;
+};
+
 let sharedContactShadowTex = null;
-let sharedPlateTex = null;
 
 // Build detailed 3D car mesh in Three.js (+Z is forward, +Y is up)
 window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
@@ -206,7 +236,7 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   const group = new THREE.Group();
 
   if (!sharedContactShadowTex) sharedContactShadowTex = createContactShadowTexture();
-  if (!sharedPlateTex) sharedPlateTex = createLicensePlateTexture();
+  const plateTex = getLicensePlateTexture(visualMods.plateText || 'APEX_UA');
 
   let bodyColor = new THREE.Color(colorHex);
   let metalness = 0.56;
@@ -435,14 +465,14 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
     }
   }
 
-  // Ukrainian License Plate (AA 7777 KA) positioned cleanly outside rear bumper bevel (-L/2 - 0.09)
-  const plate = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.54, 0.13),
-    new THREE.MeshBasicMaterial({ map: sharedPlateTex, side: THREE.DoubleSide })
-  );
-  plate.position.set(0, 0.44, -L / 2 - 0.105);
-  plate.rotation.y = Math.PI;
-  bodyGroup.add(plate);
+  // Ukrainian License Plates with player's nickname on BOTH rear & front bumpers!
+  const plateMat = new THREE.MeshBasicMaterial({ map: plateTex, side: THREE.DoubleSide });
+  const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.14), plateMat);
+  rearPlate.position.set(0, 0.44, -L / 2 - 0.105);
+  rearPlate.rotation.y = Math.PI;
+  const frontPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.13), plateMat);
+  frontPlate.position.set(0, 0.27, L / 2 + 0.095);
+  bodyGroup.add(rearPlate, frontPlate);
 
   // Real 3D Headlight SpotLight casting light on the asphalt ahead
   const headLightSpot = new THREE.SpotLight(0xfef9c3, 1.8, 55, Math.PI / 5, 0.45, 1.2);
