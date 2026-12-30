@@ -3,7 +3,7 @@ window.MAPS = [
     id: 'city_highway',
     name: 'Місто та Заміська Траса',
     icon: '🚦',
-    desc: 'Місто (50 км/год, світлофори) + Заміська траса (110 км/год)',
+    desc: 'Місто та траса: обмеження 100 км/год, світлофори та поліція',
     gripLabel: 'Зчеплення: Асфальт ПДР',
     gripFactor: 1.0,
     roadWidth: 20,
@@ -665,14 +665,13 @@ window.build3DTrack = function (map, samples) {
     }
   }
 
-  // 3D Speed Limit Road Signs for City+Highway (50 in City, 110 on Highway)
+  // 3D Speed Limit Road Signs for City+Highway (100 km/h)
   if (map.id === 'city_highway') {
-    const sign50Tex = createSpeedSignTexture('50');
-    const sign110Tex = createSpeedSignTexture('110');
+    const sign100Tex = createSpeedSignTexture('100');
     for (const sCfg of [
-      { idx: Math.floor(n * 0.03), tex: sign50Tex },
-      { idx: Math.floor(n * 0.28), tex: sign110Tex },
-      { idx: Math.floor(n * 0.72), tex: sign50Tex }
+      { idx: Math.floor(n * 0.03), tex: sign100Tex },
+      { idx: Math.floor(n * 0.28), tex: sign100Tex },
+      { idx: Math.floor(n * 0.72), tex: sign100Tex }
     ]) {
       const s = samples[sCfg.idx];
       const next = samples[(sCfg.idx + 1) % n];
