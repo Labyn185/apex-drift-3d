@@ -274,6 +274,7 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   });
 
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.4, roughness: 0.55 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.15, roughness: 0.85 });
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x060b16,
     metalness: 0.88,
@@ -409,12 +410,54 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   bodyGroup.add(exteriorCabin);
 
   // Windshield wipers resting flush at bottom of windshield
+  const wipers = [];
   for (const wx of [-0.24, 0.22]) {
+    const wiperPivot = new THREE.Group();
+    wiperPivot.position.set(wx - 0.16, 0.77, L * 0.17);
     const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.018, 0.025), darkMat);
-    wiper.position.set(wx, 0.77, L * 0.17);
+    wiper.position.set(0.16, 0, 0);
     wiper.rotation.y = 0.06;
     wiper.rotation.z = -0.05;
-    bodyGroup.add(wiper);
+    wiperPivot.add(wiper);
+    bodyGroup.add(wiperPivot);
+    wipers.push(wiperPivot);
+  }
+
+  // Dynamic Procedural Wear Overlay (Dirt, Mud Splatter & Paint Scratches directly on chassis!)
+  const wearCanvas = document.createElement('canvas');
+  wearCanvas.width = 256;
+  wearCanvas.height = 256;
+  const wearCtx = wearCanvas.getContext('2d');
+  const wearTex = new THREE.CanvasTexture(wearCanvas);
+  const wearMat = new THREE.MeshStandardMaterial({
+    map: wearTex,
+    transparent: true,
+    roughness: 0.92,
+    metalness: 0.12,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3
+  });
+
+  // Hood, Roof, Lower Side Doors, and Bumpers receive visible dirt & scratches
+  const hoodWear = new THREE.Mesh(new THREE.PlaneGeometry(extrudeW * 0.96, L * 0.34), wearMat);
+  hoodWear.rotation.x = -Math.PI / 2 + 0.11;
+  hoodWear.position.set(0, 0.742, L * 0.29);
+  const roofWear = new THREE.Mesh(new THREE.PlaneGeometry(cabinW * 0.88, L * 0.24), wearMat);
+  roofWear.rotation.x = -Math.PI / 2;
+  roofWear.position.set(0, 1.186, -L * 0.12);
+  const frontWear = new THREE.Mesh(new THREE.PlaneGeometry(extrudeW * 0.92, 0.26), wearMat);
+  frontWear.position.set(0, 0.38, L / 2 + 0.092);
+  const rearWear = new THREE.Mesh(new THREE.PlaneGeometry(extrudeW * 0.92, 0.26), wearMat);
+  rearWear.rotation.y = Math.PI;
+  rearWear.position.set(0, 0.44, -L / 2 - 0.092);
+  bodyGroup.add(hoodWear, roofWear, frontWear, rearWear);
+
+  for (const sx of [-1, 1]) {
+    const sideWear = new THREE.Mesh(new THREE.PlaneGeometry(L * 0.76, 0.42), wearMat);
+    sideWear.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+    sideWear.position.set(sx * (extrudeW / 2 + 0.092), 0.45, -L * 0.02);
+    bodyGroup.add(sideWear);
   }
 
   // Small realistic exterior details
@@ -513,14 +556,46 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   dash.position.set(0, 0.73, 0.66);
   cockpitGroup.add(dash);
 
-  // Center Console + Gear Shifter Lever
+  // Center Console + Gear Shifter Lever + Handbrake + Ambient Strip
   const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.18, 0.78), leatherMat);
   consoleBox.position.set(0.26, 0.60, 0.34);
   const shifterStick = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.14, 8), chromeMat);
   shifterStick.position.set(0.26, 0.74, 0.34);
   const shifterKnob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), darkMat);
   shifterKnob.position.set(0.26, 0.81, 0.34);
-  cockpitGroup.add(consoleBox, shifterStick, shifterKnob);
+  const handbrakeLever = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.03, 0.16), darkMat);
+  handbrakeLever.position.set(0.18, 0.71, 0.18);
+  handbrakeLever.rotation.x = 0.28;
+  const ambientStrip = new THREE.Mesh(new THREE.BoxGeometry(W * 0.78, 0.012, 0.02), badgeMat);
+  ambientStrip.position.set(0, 0.825, 0.40);
+  const hazardBtn = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.022, 0.02), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+  hazardBtn.position.set(0.28, 0.84, 0.40);
+  cockpitGroup.add(consoleBox, shifterStick, shifterKnob, handbrakeLever, ambientStrip, hazardBtn);
+
+  // Subtle 1st-Person Windshield Dust & Grime Layer (scales cleanly with dirt & scratches)
+  const windshieldGrimeCanvas = document.createElement('canvas');
+  windshieldGrimeCanvas.width = 256;
+  windshieldGrimeCanvas.height = 128;
+  const windshieldGrimeCtx = windshieldGrimeCanvas.getContext('2d');
+  const windshieldGrimeTex = new THREE.CanvasTexture(windshieldGrimeCanvas);
+  const cockpitGrimeMat = new THREE.MeshBasicMaterial({
+    map: windshieldGrimeTex,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false
+  });
+  const cockpitGrimePane = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.72, 0.44), cockpitGrimeMat);
+  cockpitGrimePane.position.set(0, 1.18, 0.35);
+  cockpitGrimePane.rotation.y = Math.PI;
+  cockpitGroup.add(cockpitGrimePane);
+
+  // Sun visors at very top corners of windshield
+  for (const sx of [-1, 1]) {
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.03), darkMat);
+    visor.position.set(sx * 0.24, 1.38, 0.33);
+    visor.rotation.x = 0.2;
+    cockpitGroup.add(visor);
+  }
 
   // Digital/Analog Gauge Cluster behind wheel (raised cleanly above steering wheel hub!)
   const gaugeHood = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.20, 0.14), dashMat);
@@ -734,6 +809,7 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   discGeo.rotateZ(Math.PI / 2);
 
   const wheels = [];
+  const brakeDiscMats = [];
   const wheelPositions = [
     { x: -W * 0.46, z: L * 0.31, front: true },
     { x: W * 0.46, z: L * 0.31, front: true },
@@ -746,12 +822,12 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
     pivot.position.set(wp.x, 0.36, wp.z);
 
     const tireGroup = new THREE.Group();
-    const tire = new THREE.Mesh(wheelGeo, darkMat);
+    const tire = new THREE.Mesh(wheelGeo, tireMat);
     const rimInner = new THREE.Mesh(rimBarrelGeo, new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 }));
     tire.castShadow = true;
     tireGroup.add(tire, rimInner);
 
-    // 5-spoke chrome alloy spokes on outer wheel face
+    // 5-spoke chrome alloy spokes + center lug cap on outer wheel face
     const sideSign = wp.x > 0 ? 1 : -1;
     for (let sp = 0; sp < 5; sp++) {
       const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.44, 0.045), chromeMat);
@@ -759,9 +835,21 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
       spoke.rotation.x = (sp / 5) * Math.PI;
       tireGroup.add(spoke);
     }
+    const centerCap = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.03, 12), badgeMat);
+    centerCap.rotation.z = Math.PI / 2;
+    centerCap.position.x = sideSign * 0.14;
+    tireGroup.add(centerCap);
 
-    // Brake disc & red caliper (stationary inside pivot)
-    const disc = new THREE.Mesh(discGeo, chromeMat);
+    // Glowing Brake disc & red caliper (stationary inside pivot)
+    const discMat = new THREE.MeshStandardMaterial({
+      color: 0xd1d5db,
+      metalness: 0.9,
+      roughness: 0.25,
+      emissive: 0xff4500,
+      emissiveIntensity: 0
+    });
+    brakeDiscMats.push(discMat);
+    const disc = new THREE.Mesh(discGeo, discMat);
     const caliper = new THREE.Mesh(
       new THREE.BoxGeometry(0.08, 0.16, 0.11),
       new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 })
@@ -773,7 +861,7 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
     wheels.push({ pivot, tire: tireGroup, front: wp.front });
   }
 
-  // Nitro exhaust flames
+  // Nitro / Backfire exhaust flames + red tow hook ring on rear bumper
   const flameMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 });
   const flameGeo = new THREE.ConeGeometry(0.14, 0.9, 8);
   flameGeo.rotateX(-Math.PI / 2);
@@ -783,7 +871,9 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   const flameR = new THREE.Mesh(flameGeo, flameMat);
   flameR.position.set(0.42, 0.32, -L / 2 - 0.42);
   flameR.visible = false;
-  bodyGroup.add(flameL, flameR);
+  const towHook = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 8, 14), new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.6 }));
+  towHook.position.set(-W * 0.34, 0.23, -L / 2 - 0.12);
+  bodyGroup.add(flameL, flameR, towHook);
 
   // Turn Signal Lamps (3D front & rear amber lights; +X is Left when facing +Z)
   const leftBlinkerMat = new THREE.MeshStandardMaterial({ color: 0x78350f, emissive: 0xf59e0b, emissiveIntensity: 0 });
@@ -799,14 +889,29 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
 
   group.userData = {
     bodyGroup,
+    bodyMat,
+    baseClearcoat: clearcoat,
+    baseRoughness: roughness,
+    tireMat,
     wheels,
+    brakeDiscMats,
+    wipers,
     taillights,
     tailMat,
+    headMat,
+    headLightSpot,
     flames: [flameL, flameR],
+    flameMat,
     underglowMesh,
     cockpitWheel,
     exteriorCabin,
     cockpitGroup,
+    cockpitGrimeMat,
+    windshieldGrimeCtx,
+    windshieldGrimeTex,
+    wearCtx,
+    wearTex,
+    lastWearKey: '',
     dashCtx,
     dashTexture,
     leftBlinkerMat,
@@ -817,6 +922,117 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   };
 
   return group;
+};
+
+window.update3DCarWear = function (carMesh, dirtRatio = 0, scratchRatio = 0, mapId = 'city_highway') {
+  if (!carMesh || !carMesh.userData) return;
+  const ud = carMesh.userData;
+  const d = Math.max(0, Math.min(1, dirtRatio || 0));
+  const s = Math.max(0, Math.min(1, scratchRatio || 0));
+
+  // Dull car paint clearcoat & darken tires smoothly with mud/snow/dust
+  if (ud.bodyMat) {
+    ud.bodyMat.clearcoat = ud.baseClearcoat * (1 - d * 0.85 - s * 0.25);
+    ud.bodyMat.roughness = Math.min(0.88, ud.baseRoughness + d * 0.48 + s * 0.16);
+  }
+  if (ud.tireMat) {
+    const cleanTire = new window.THREE.Color(0x111827);
+    const mudTire = new window.THREE.Color(mapId === 'ice' ? 0x64748b : (mapId === 'canyon' ? 0x5c3a21 : 0x3b2f24));
+    ud.tireMat.color.copy(cleanTire).lerp(mudTire, d * 0.88);
+  }
+  if (ud.cockpitGrimeMat) {
+    ud.cockpitGrimeMat.opacity = Math.min(0.65, d * 0.55 + s * 0.35);
+  }
+
+  // Deterministic redraw every ~4% change so splatters & scratches stay crisp with zero flicker
+  const key = `${Math.round(d * 25)}_${Math.round(s * 25)}_${mapId}`;
+  if (ud.lastWearKey === key || !ud.wearCtx) return;
+  ud.lastWearKey = key;
+
+  const ctx = ud.wearCtx;
+  ctx.clearRect(0, 0, 256, 256);
+
+  function seeded(n) {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  // 1) Mud / Dust / Road-salt splatters concentrated along lower flanks, wheel arches & corners
+  const splatCount = Math.floor(d * 180);
+  const isIce = mapId === 'ice';
+  const isCanyon = mapId === 'canyon';
+  for (let i = 0; i < splatCount; i++) {
+    const px = seeded(i * 3 + 1) * 256;
+    // Bias splashes lower on the canvas for side panels and edges
+    const py = 256 - Math.pow(seeded(i * 3 + 2), 1.35) * 240;
+    const rad = 2.5 + seeded(i * 3 + 3) * (8 + d * 10);
+    if (isIce) {
+      ctx.fillStyle = `rgba(226, 232, 240, ${0.28 + d * 0.38})`;
+    } else if (isCanyon) {
+      ctx.fillStyle = `rgba(146, 64, 14, ${0.32 + d * 0.45})`;
+    } else {
+      ctx.fillStyle = i % 3 === 0 ? `rgba(68, 45, 25, ${0.38 + d * 0.45})` : `rgba(92, 68, 42, ${0.3 + d * 0.42})`;
+    }
+    ctx.beginPath();
+    ctx.ellipse(px, py, rad * (0.8 + seeded(i) * 0.9), rad * 0.65, seeded(i * 7) * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2) Scratches & collision scrapes (bright metallic silver & dark primer gouges)
+  const scratchCount = Math.floor(s * 55);
+  for (let i = 0; i < scratchCount; i++) {
+    const x1 = seeded(i * 11 + 500) * 220 + 18;
+    const y1 = seeded(i * 11 + 501) * 210 + 22;
+    const len = 14 + seeded(i * 11 + 502) * 34;
+    const ang = (seeded(i * 11 + 503) - 0.5) * 0.55;
+    const x2 = x1 + Math.cos(ang) * len;
+    const y2 = y1 + Math.sin(ang) * len;
+
+    // Dark primer groove + shiny metal highlight right next to it
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1 + 1.2);
+    ctx.lineTo(x2, y2 + 1.2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.85)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo((x1 + x2) / 2, (y1 + y2) / 2 + (seeded(i) - 0.5) * 4);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+  ud.wearTex.needsUpdate = true;
+
+  // Update 1st-person windshield dust & corner wiper streaks
+  if (ud.windshieldGrimeCtx) {
+    const gctx = ud.windshieldGrimeCtx;
+    gctx.clearRect(0, 0, 256, 128);
+    const specks = Math.floor(d * 110 + s * 45);
+    for (let i = 0; i < specks; i++) {
+      const gx = seeded(i * 5 + 900) * 256;
+      const gy = seeded(i * 5 + 901) * 128;
+      // Keep direct driver eye-center slightly clearer than outer edges
+      const centerDist = Math.hypot((gx - 128) / 128, (gy - 64) / 64);
+      if (centerDist < 0.35 && i % 3 !== 0) continue;
+      if (i >= Math.floor(d * 110)) {
+        gctx.strokeStyle = 'rgba(226, 232, 240, 0.7)';
+        gctx.lineWidth = 1.2;
+        gctx.beginPath();
+        gctx.moveTo(gx, gy);
+        gctx.lineTo(gx + 16, gy + 7);
+        gctx.stroke();
+      } else {
+        gctx.fillStyle = isIce ? 'rgba(241, 245, 249, 0.55)' : 'rgba(120, 82, 48, 0.52)';
+        gctx.beginPath();
+        gctx.arc(gx, gy, 1.5 + seeded(i * 9) * 3.5, 0, Math.PI * 2);
+        gctx.fill();
+      }
+    }
+    ud.windshieldGrimeTex.needsUpdate = true;
+  }
 };
 
 window.update3DCarDashboard = function (carMesh, st) {
@@ -904,11 +1120,15 @@ window.update3DCarDashboard = function (carMesh, st) {
   ctx.font = 'bold 64px sans-serif';
   ctx.fillText(st.gearLabel, 256, 118);
 
-  // Clutch pill
+  // Clutch pill or Odometer
   if (st.clutch) {
     ctx.fillStyle = '#a855f7';
     ctx.font = 'bold 16px sans-serif';
     ctx.fillText('ЗЧЕПЛЕННЯ', 256, 152);
+  } else if (st.kmText) {
+    ctx.fillStyle = '#64748b';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillText(st.kmText, 256, 154);
   }
   ctx.textAlign = 'left';
 
