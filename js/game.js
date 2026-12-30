@@ -1108,19 +1108,20 @@
       if (toastTimer <= 0) hudAlertToast.classList.add('hidden');
     }
 
-    // Natural Ackermann Bicycle Steering (A/Left = left, D/Right = right)
+    // Track-tuned progressive Ackermann steering (smooth lane taps, confident corner carving for all track curves)
     const steerInput = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
     if (steerInput !== 0) {
-      player.steer = THREE.MathUtils.clamp(player.steer + steerInput * 3.2 * dt, -1, 1);
+      player.steer = THREE.MathUtils.clamp(player.steer + steerInput * 2.4 * dt, -1, 1);
     } else {
-      player.steer *= Math.exp(-7.5 * dt);
+      player.steer *= Math.exp(-5.5 * dt);
       if (Math.abs(player.steer) < 0.01) player.steer = 0;
     }
 
     const curSpd = Math.hypot(player.vx, player.vz);
-    const maxSteerAngle = THREE.MathUtils.lerp(0.52, 0.22, Math.min(1, curSpd / 55));
-    const steerRad = player.steer * maxSteerAngle;
-    const wheelbase = 2.75;
+    const progressiveSteer = Math.sign(player.steer) * Math.pow(Math.abs(player.steer), 1.22);
+    const maxSteerAngle = THREE.MathUtils.lerp(0.56, 0.27, Math.min(1, curSpd / 58));
+    const steerRad = progressiveSteer * maxSteerAngle;
+    const wheelbase = 2.55;
     const driftTurnBoost = keys.handbrake ? 1.32 : 1.0;
     if (curSpd > 0.3) {
       player.angle += (forwardVel / wheelbase) * Math.sin(steerRad) * driftTurnBoost * dt;
