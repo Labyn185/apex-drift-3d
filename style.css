@@ -395,12 +395,54 @@ html, body {
   gap: 8px;
 }
 
-.car-color-row {
+.car-color-row, .transmission-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 0.8rem;
   color: var(--muted);
+}
+
+.trans-toggle {
+  display: flex;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 3px;
+  border-radius: 8px;
+}
+
+.trans-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.74rem;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.trans-btn.active {
+  background: var(--cyan);
+  color: #090b10;
+}
+
+.police-pill {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(239, 68, 68, 0.28);
+  color: #fca5a5;
+  border: 1px solid #ef4444;
+  animation: pulsePolice 0.6s infinite alternate;
+}
+
+@keyframes pulsePolice {
+  from { box-shadow: 0 0 6px rgba(239, 68, 68, 0.6); }
+  to { box-shadow: 0 0 14px rgba(59, 130, 246, 0.85); }
 }
 
 .swatches {
