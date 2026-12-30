@@ -58,6 +58,13 @@
               <span>Колір кузова:</span>
               <div id="colorSwatches" class="swatches"></div>
             </div>
+            <div class="transmission-row">
+              <span>Коробка передач:</span>
+              <div class="trans-toggle">
+                <button type="button" class="trans-btn active" data-trans="auto">Автомат</button>
+                <button type="button" class="trans-btn" data-trans="manual">Механіка</button>
+              </div>
+            </div>
             <div id="carStats" class="stats-grid"></div>
           </div>
         </div>
@@ -138,6 +145,7 @@
           <span id="rulesZoneBadge" class="zone-badge">🏙️ МІСТО</span>
           <span id="rulesSpeedLimit" class="speed-sign">50</span>
           <span id="rulesLightStatus" class="light-pill green">🟢 ЗЕЛЕНИЙ</span>
+          <span id="policeBadge" class="police-pill hidden">🚓 ПОГОНЯ!</span>
         </div>
         <div id="hudAlertToast" class="hud-toast hidden">Витисніть зчеплення [V] для перемикання!</div>
         <div id="driftBanner" class="drift-banner hidden">
