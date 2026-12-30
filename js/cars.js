@@ -337,18 +337,18 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   exteriorCabin.add(roofCap, sharkFin);
 
   for (const sx of [-1, 1]) {
-    // A-pillar
-    const aPillar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.56, 0.06), bodyMat);
-    aPillar.position.set(sx * (cabinW * 0.48), 0.93, L * 0.10);
-    aPillar.rotation.x = 0.52;
+    // A-pillar (flush between cowl & roof corner)
+    const aPillar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.48, 0.055), bodyMat);
+    aPillar.position.set(sx * (cabinW * 0.47), 0.91, L * 0.09);
+    aPillar.rotation.x = 0.46;
     aPillar.rotation.z = sx * 0.14;
     // B-pillar
     const bPillar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.36, 0.07), darkMat);
-    bPillar.position.set(sx * (cabinW * 0.52), 0.92, -L * 0.09);
-    // C-pillar
-    const cPillar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.52, 0.08), bodyMat);
-    cPillar.position.set(sx * (cabinW * 0.48), 0.92, -L * 0.29);
-    cPillar.rotation.x = -0.58;
+    bPillar.position.set(sx * (cabinW * 0.51), 0.92, -L * 0.09);
+    // C-pillar (flush between trunk deck & roof rear corner)
+    const cPillar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.44, 0.07), bodyMat);
+    cPillar.position.set(sx * (cabinW * 0.47), 0.90, -L * 0.28);
+    cPillar.rotation.x = -0.52;
     cPillar.rotation.z = sx * 0.14;
     exteriorCabin.add(aPillar, bPillar, cPillar);
   }
@@ -376,11 +376,12 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
 
   bodyGroup.add(exteriorCabin);
 
-  // Windshield wipers resting at cowl
-  for (const wx of [-0.26, 0.22]) {
-    const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.02, 0.025), darkMat);
-    wiper.position.set(wx, 0.75, L * 0.20);
-    wiper.rotation.y = 0.12;
+  // Windshield wipers resting flush at bottom of windshield
+  for (const wx of [-0.24, 0.22]) {
+    const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.018, 0.025), darkMat);
+    wiper.position.set(wx, 0.77, L * 0.17);
+    wiper.rotation.y = 0.06;
+    wiper.rotation.z = -0.05;
     bodyGroup.add(wiper);
   }
 
@@ -432,12 +433,12 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
     }
   }
 
-  // Ukrainian License Plate (AA 7777 KA)
+  // Ukrainian License Plate (AA 7777 KA) positioned cleanly outside rear bumper bevel (-L/2 - 0.09)
   const plate = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.52, 0.13),
+    new THREE.PlaneGeometry(0.54, 0.13),
     new THREE.MeshBasicMaterial({ map: sharedPlateTex, side: THREE.DoubleSide })
   );
-  plate.position.set(0, 0.44, -L / 2 - 0.03);
+  plate.position.set(0, 0.44, -L / 2 - 0.105);
   plate.rotation.y = Math.PI;
   bodyGroup.add(plate);
 
