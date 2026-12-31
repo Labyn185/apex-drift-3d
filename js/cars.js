@@ -367,10 +367,10 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   const plateTex = getLicensePlateTexture(visualMods.plateText || 'APEX_UA');
 
   let bodyColor = new THREE.Color(colorHex);
-  let metalness = 0.56;
+  let metalness = 0.72;
   let roughness = 0.20;
   let clearcoat = 1.0;
-  let clearcoatRoughness = 0.06;
+  let clearcoatRoughness = 0.03;
   let emissive = new THREE.Color(0x000000);
 
   if (skinId === 'matte_carbon') {
@@ -398,20 +398,20 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
     clearcoat,
     clearcoatRoughness,
     emissive,
-    envMapIntensity: 1.55
+    envMapIntensity: 1.85
   });
 
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.4, roughness: 0.55 });
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.15, roughness: 0.85 });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x060b16,
-    metalness: 0.88,
-    roughness: 0.05,
+    color: 0x0b1324,
+    metalness: 0.25,
+    roughness: 0.04,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
-    envMapIntensity: 1.9,
+    clearcoatRoughness: 0.02,
+    envMapIntensity: 2.1,
     transparent: true,
-    opacity: 0.88
+    opacity: 0.72
   });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.96, roughness: 0.08, envMapIntensity: 1.7 });
 
@@ -537,6 +537,50 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
 
   bodyGroup.add(exteriorCabin);
 
+  // Visible 3D Sport Bucket Seats inside the cabin (seen through tinted glass in 3rd-person view!)
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78, metalness: 0.1 });
+  const seatAccentMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.5 });
+  for (const sx of [-W * 0.17, W * 0.17]) {
+    const seatBase = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.10, 0.42), seatMat);
+    seatBase.position.set(sx, 0.64, -0.02);
+    const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.09), seatMat);
+    seatBack.position.set(sx, 0.86, -0.20);
+    seatBack.rotation.x = -0.18;
+    const headRest = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.14, 0.07), seatAccentMat);
+    headRest.position.set(sx, 1.06, -0.24);
+    headRest.rotation.x = -0.15;
+    exteriorCabin.add(seatBase, seatBack, headRest);
+  }
+
+  // Sculpted Wheel Arch Flares (fender flares) & Dark Inner Wheel Wells around all 4 wheels
+  const archFlareGeo = new THREE.TorusGeometry(0.36, 0.036, 8, 16, Math.PI);
+  archFlareGeo.rotateY(Math.PI / 2);
+  const wheelWellGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.26, 14, 1, false, 0, Math.PI);
+  wheelWellGeo.rotateZ(Math.PI / 2);
+  const wellMat = new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: 0.95, side: THREE.DoubleSide });
+  for (const wz of [L * 0.31, -L * 0.31]) {
+    for (const sx of [-1, 1]) {
+      const flare = new THREE.Mesh(archFlareGeo, bodyMat);
+      flare.position.set(sx * (W * 0.475), 0.29, wz);
+      const well = new THREE.Mesh(wheelWellGeo, wellMat);
+      well.position.set(sx * (W * 0.42), 0.29, wz);
+      bodyGroup.add(flare, well);
+    }
+  }
+
+  // Sculpted Hood Power Bulges + Side Character Crease Lines
+  for (const sx of [-0.26, 0.26]) {
+    const hoodCrease = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, L * 0.32), bodyMat);
+    hoodCrease.position.set(sx, 0.72, L * 0.28);
+    hoodCrease.rotation.x = 0.11;
+    bodyGroup.add(hoodCrease);
+  }
+  for (const sx of [-1, 1]) {
+    const charLine = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.028, L * 0.56), bodyMat);
+    charLine.position.set(sx * (extrudeW / 2 + 0.095), 0.59, -L * 0.02);
+    bodyGroup.add(charLine);
+  }
+
   // Windshield wipers resting flush at bottom of windshield
   const wipers = [];
   for (const wx of [-0.24, 0.22]) {
@@ -658,10 +702,15 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   splitter.position.set(0, 0.20, L / 2 + 0.04);
   bodyGroup.add(splitter);
 
-  // Rear diffuser
+  // Rear diffuser with aerodynamic vertical fins
   const diffuser = new THREE.Mesh(new THREE.BoxGeometry(W - 0.12, 0.12, 0.24), darkMat);
   diffuser.position.set(0, 0.24, -L / 2 + 0.02);
   bodyGroup.add(diffuser);
+  for (const fx of [-0.36, -0.14, 0.14, 0.36]) {
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.12, 0.22), darkMat);
+    fin.position.set(fx, 0.24, -L / 2 - 0.04);
+    bodyGroup.add(fin);
+  }
 
   // Detailed 1st-Person Cockpit Interior (A-pillars, dashboard, LIVE analog+digital cluster, console, mirror, sport wheel)
   const cockpitGroup = new THREE.Group();
@@ -803,12 +852,20 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   const drlColor = carDef.id === 'bmw_m5' ? 0xfacc15 : 0xe0f2fe;
   function addHeadlight(xPos, yPos, wSize, hSize) {
     const housing = new THREE.Mesh(new THREE.BoxGeometry(wSize + 0.04, hSize + 0.04, 0.06), housingMat);
-    housing.position.set(xPos, yPos, frontZ - 0.01);
-    const lens = new THREE.Mesh(new THREE.BoxGeometry(wSize, hSize * 0.55, 0.05), headMat);
-    lens.position.set(xPos, yPos + 0.01, frontZ + 0.01);
-    const drl = new THREE.Mesh(new THREE.BoxGeometry(wSize * 0.95, 0.025, 0.06), new THREE.MeshBasicMaterial({ color: drlColor }));
-    drl.position.set(xPos, yPos - hSize * 0.35, frontZ + 0.015);
-    bodyGroup.add(housing, lens, drl);
+    housing.position.set(xPos, yPos, frontZ - 0.015);
+    // Dual Chrome Projector Lenses inside housing
+    for (const lxOff of [-wSize * 0.22, wSize * 0.22]) {
+      const proj = new THREE.Mesh(new THREE.CylinderGeometry(hSize * 0.30, hSize * 0.30, 0.04, 12), headMat);
+      proj.rotation.x = Math.PI / 2;
+      proj.position.set(xPos + lxOff, yPos + 0.005, frontZ + 0.005);
+      bodyGroup.add(proj);
+    }
+    const drl = new THREE.Mesh(new THREE.BoxGeometry(wSize * 0.96, 0.024, 0.05), new THREE.MeshBasicMaterial({ color: drlColor }));
+    drl.position.set(xPos, yPos - hSize * 0.36, frontZ + 0.012);
+    // Clear glass headlight cover
+    const cover = new THREE.Mesh(new THREE.BoxGeometry(wSize + 0.02, hSize + 0.02, 0.015), glassMat);
+    cover.position.set(xPos, yPos, frontZ + 0.025);
+    bodyGroup.add(housing, drl, cover);
   }
 
   if (carDef.brand === 'bmw') {
@@ -983,12 +1040,16 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
     group.add(underglowMesh);
   }
 
-  // 4 Multi-Spoke Alloy Wheels + Visible Brake Discs & Red Calipers
-  const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 22);
+  // 4 Realistic Rounded-Shoulder Tires + Deep-Dish Y-Spoke Alloy Wheels + Brake Discs & Calipers
+  const wheelGeo = new THREE.CylinderGeometry(0.355, 0.355, 0.24, 24);
   wheelGeo.rotateZ(Math.PI / 2);
-  const rimBarrelGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.27, 18);
+  const shoulderGeo = new THREE.TorusGeometry(0.315, 0.048, 8, 24);
+  shoulderGeo.rotateY(Math.PI / 2);
+  const rimBarrelGeo = new THREE.CylinderGeometry(0.245, 0.245, 0.25, 22);
   rimBarrelGeo.rotateZ(Math.PI / 2);
-  const discGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.06, 16);
+  const chromeLipGeo = new THREE.TorusGeometry(0.24, 0.016, 8, 22);
+  chromeLipGeo.rotateY(Math.PI / 2);
+  const discGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.05, 18);
   discGeo.rotateZ(Math.PI / 2);
 
   const wheels = [];
@@ -1006,21 +1067,29 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
 
     const tireGroup = new THREE.Group();
     const tire = new THREE.Mesh(wheelGeo, tireMat);
-    const rimInner = new THREE.Mesh(rimBarrelGeo, new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 }));
-    tire.castShadow = true;
-    tireGroup.add(tire, rimInner);
-
-    // 5-spoke chrome alloy spokes + center lug cap on outer wheel face
     const sideSign = wp.x > 0 ? 1 : -1;
+    const shoulder = new THREE.Mesh(shoulderGeo, tireMat);
+    shoulder.position.x = sideSign * 0.095;
+    const rimInner = new THREE.Mesh(rimBarrelGeo, new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45 }));
+    const rimLip = new THREE.Mesh(chromeLipGeo, chromeMat);
+    rimLip.position.x = sideSign * 0.128;
+    tire.castShadow = true;
+    tireGroup.add(tire, shoulder, rimInner, rimLip);
+
+    // 10-Spoke Y-pattern Sport Alloy Spokes + Center Lug Cap
     for (let sp = 0; sp < 5; sp++) {
-      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.44, 0.045), chromeMat);
-      spoke.position.x = sideSign * 0.135;
-      spoke.rotation.x = (sp / 5) * Math.PI;
-      tireGroup.add(spoke);
+      const baseAng = (sp / 5) * Math.PI * 2;
+      for (const sOff of [-0.15, 0.15]) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.23, 0.028), chromeMat);
+        const a = baseAng + sOff;
+        spoke.position.set(sideSign * 0.122, Math.cos(a) * 0.12, Math.sin(a) * 0.12);
+        spoke.rotation.x = -a;
+        tireGroup.add(spoke);
+      }
     }
-    const centerCap = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.03, 12), badgeMat);
+    const centerCap = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.032, 14), badgeMat);
     centerCap.rotation.z = Math.PI / 2;
-    centerCap.position.x = sideSign * 0.14;
+    centerCap.position.x = sideSign * 0.132;
     tireGroup.add(centerCap);
 
     // Glowing Brake disc & red caliper (stationary inside pivot)
