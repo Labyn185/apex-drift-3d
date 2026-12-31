@@ -124,14 +124,142 @@ window.CARS = [
       width: 2.2,
       length: 4.85
     }
+  },
+  {
+    id: 'porsche',
+    brand: 'porsche',
+    name: 'Porsche 911 GT3 RS',
+    drivetrain: 'FLAT-6 TRACK',
+    tagline: 'Ідеальна точність у поворотах і велике трекове крило',
+    defaultColor: '#f97316',
+    stats: { speed: 93, accel: 91, drift: 89, control: 98 },
+    physics: {
+      maxSpeed: 625,
+      accel: 545,
+      reverseAccel: 285,
+      turnSpeed: 3.72,
+      lateralGrip: 5.5,
+      driftGrip: 1.62,
+      handbrakeGrip: 0.74,
+      nitroPower: 1.48,
+      width: 2.1,
+      length: 4.55
+    }
+  },
+  {
+    id: 'gtr',
+    brand: 'nissan_gtr',
+    name: 'Nissan GT-R R35 Nismo',
+    drivetrain: 'ATTESA AWD',
+    tagline: 'Годзілла повного приводу з 4 круглими ліхтарями',
+    defaultColor: '#f8fafc',
+    stats: { speed: 96, accel: 97, drift: 88, control: 94 },
+    physics: {
+      maxSpeed: 650,
+      accel: 580,
+      reverseAccel: 300,
+      turnSpeed: 3.4,
+      lateralGrip: 5.35,
+      driftGrip: 1.58,
+      handbrakeGrip: 0.72,
+      nitroPower: 1.54,
+      width: 2.16,
+      length: 4.75
+    }
+  },
+  {
+    id: 'lambo',
+    brand: 'lambo',
+    name: 'Lamborghini Huracán EVO',
+    drivetrain: 'V10 SUPER',
+    tagline: 'Агресивний клиновидний суперкар і рев V10',
+    defaultColor: '#eab308',
+    stats: { speed: 99, accel: 97, drift: 91, control: 92 },
+    physics: {
+      maxSpeed: 680,
+      accel: 600,
+      reverseAccel: 315,
+      turnSpeed: 3.6,
+      lateralGrip: 5.2,
+      driftGrip: 1.5,
+      handbrakeGrip: 0.7,
+      nitroPower: 1.58,
+      width: 2.24,
+      length: 4.65
+    }
+  },
+  {
+    id: 'dodge',
+    brand: 'muscle',
+    name: 'Dodge Challenger Hellcat',
+    drivetrain: 'V8 HEMI',
+    tagline: 'Нагнітач на капоті, дикий момент і димний занос',
+    defaultColor: '#111827',
+    stats: { speed: 91, accel: 94, drift: 95, control: 80 },
+    physics: {
+      maxSpeed: 618,
+      accel: 565,
+      reverseAccel: 280,
+      turnSpeed: 3.18,
+      lateralGrip: 4.35,
+      driftGrip: 1.28,
+      handbrakeGrip: 0.6,
+      nitroPower: 1.52,
+      width: 2.22,
+      length: 5.0
+    }
+  },
+  {
+    id: 'rx7',
+    brand: 'rx7',
+    name: 'Mazda RX-7 FD3S',
+    drivetrain: 'ROTARY TWIN',
+    tagline: 'Легкий роторний шедевр для чистих кутів у Токіо',
+    defaultColor: '#ffd32a',
+    stats: { speed: 86, accel: 85, drift: 98, control: 92 },
+    physics: {
+      maxSpeed: 585,
+      accel: 495,
+      reverseAccel: 270,
+      turnSpeed: 3.78,
+      lateralGrip: 4.65,
+      driftGrip: 1.3,
+      handbrakeGrip: 0.6,
+      nitroPower: 1.46,
+      width: 1.98,
+      length: 4.4
+    }
+  },
+  {
+    id: 'bmw_m5',
+    brand: 'bmw',
+    name: 'BMW M5 CS (F90)',
+    drivetrain: 'M-xDrive V8',
+    tagline: 'Жовті гоночні фари CS, бронзові ніздрі і тяга 4.4 V8',
+    defaultColor: '#065f46',
+    stats: { speed: 95, accel: 96, drift: 91, control: 93 },
+    physics: {
+      maxSpeed: 645,
+      accel: 575,
+      reverseAccel: 295,
+      turnSpeed: 3.42,
+      lateralGrip: 5.15,
+      driftGrip: 1.5,
+      handbrakeGrip: 0.72,
+      nitroPower: 1.52,
+      width: 2.18,
+      length: 4.95
+    }
   }
 ];
 
 window.CAR_COLORS = [
   '#1d4ed8',
+  '#065f46',
   '#94a3b8',
   '#dc2626',
   '#ff2e63',
+  '#f97316',
   '#08d9d6',
   '#ffd32a',
   '#a855f7',
@@ -672,30 +800,91 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfef9c3, emissiveIntensity: 1.9 });
   const housingMat = new THREE.MeshStandardMaterial({ color: 0x090d16, metalness: 0.7, roughness: 0.25 });
 
+  const drlColor = carDef.id === 'bmw_m5' ? 0xfacc15 : 0xe0f2fe;
   function addHeadlight(xPos, yPos, wSize, hSize) {
     const housing = new THREE.Mesh(new THREE.BoxGeometry(wSize + 0.04, hSize + 0.04, 0.06), housingMat);
     housing.position.set(xPos, yPos, frontZ - 0.01);
     const lens = new THREE.Mesh(new THREE.BoxGeometry(wSize, hSize * 0.55, 0.05), headMat);
     lens.position.set(xPos, yPos + 0.01, frontZ + 0.01);
-    const drl = new THREE.Mesh(new THREE.BoxGeometry(wSize * 0.95, 0.025, 0.06), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+    const drl = new THREE.Mesh(new THREE.BoxGeometry(wSize * 0.95, 0.025, 0.06), new THREE.MeshBasicMaterial({ color: drlColor }));
     drl.position.set(xPos, yPos - hSize * 0.35, frontZ + 0.015);
     bodyGroup.add(housing, lens, drl);
   }
 
   if (carDef.brand === 'bmw') {
-    // Iconic BMW Twin Kidney Grilles
+    // Iconic BMW Twin Kidney Grilles (Bronze-Gold trim on M5 CS!)
+    const trimMat = carDef.id === 'bmw_m5'
+      ? new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.2 })
+      : chromeMat;
     const kidneyL = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.06), darkMat);
     kidneyL.position.set(-0.22, 0.48, frontZ);
     const kidneyR = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.06), darkMat);
     kidneyR.position.set(0.22, 0.48, frontZ);
-    const rimL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.04), chromeMat);
+    const rimL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.04), trimMat);
     rimL.position.set(-0.22, 0.48, frontZ - 0.01);
-    const rimR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.04), chromeMat);
+    const rimR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.04), trimMat);
     rimR.position.set(0.22, 0.48, frontZ - 0.01);
     bodyGroup.add(rimL, rimR, kidneyL, kidneyR);
 
     for (const sx of [-1, 1]) {
       addHeadlight(sx * (W * 0.33), 0.54, 0.34, 0.12);
+    }
+  } else if (carDef.brand === 'porsche') {
+    // Porsche 911 GT3 RS: wide lower intake + round oval headlights set into front fenders
+    const intake = new THREE.Mesh(new THREE.BoxGeometry(W * 0.72, 0.16, 0.05), darkMat);
+    intake.position.set(0, 0.34, frontZ);
+    bodyGroup.add(intake);
+    for (const sx of [-1, 1]) {
+      const roundRing = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.05, 16), housingMat);
+      roundRing.rotation.x = Math.PI / 2;
+      roundRing.position.set(sx * (W * 0.33), 0.58, frontZ - 0.01);
+      const roundLens = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 16), headMat);
+      roundLens.rotation.x = Math.PI / 2;
+      roundLens.position.set(sx * (W * 0.33), 0.58, frontZ + 0.01);
+      bodyGroup.add(roundRing, roundLens);
+    }
+  } else if (carDef.brand === 'nissan_gtr') {
+    // GT-R Nismo: deep V-motion black grille + signature red Nismo front lip trim
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.30, 0.06), darkMat);
+    grille.position.set(0, 0.42, frontZ);
+    const nismoTrim = new THREE.Mesh(new THREE.BoxGeometry(W + 0.05, 0.03, 0.06), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    nismoTrim.position.set(0, 0.22, frontZ + 0.15);
+    bodyGroup.add(grille, nismoTrim);
+    for (const sx of [-1, 1]) {
+      addHeadlight(sx * (W * 0.34), 0.56, 0.34, 0.11);
+    }
+  } else if (carDef.brand === 'lambo') {
+    // Huracan EVO: sharp hexagonal dual vents + aggressive Y-LED DRL blades
+    for (const sx of [-1, 1]) {
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.18, 0.06), darkMat);
+      vent.position.set(sx * (W * 0.26), 0.34, frontZ);
+      bodyGroup.add(vent);
+      addHeadlight(sx * (W * 0.32), 0.52, 0.36, 0.09);
+    }
+  } else if (carDef.brand === 'muscle') {
+    // Dodge Challenger Hellcat: wide dark grille + 4 round headlights + supercharger hood scoop!
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(W * 0.86, 0.22, 0.06), darkMat);
+    grille.position.set(0, 0.48, frontZ);
+    const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.09, 0.65), darkMat);
+    scoop.position.set(0, 0.77, L * 0.25);
+    const scoopIntake = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.06, 0.04), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    scoopIntake.position.set(0, 0.77, L * 0.25 + 0.33);
+    bodyGroup.add(grille, scoop, scoopIntake);
+    for (const sx of [-1, 1]) {
+      for (const offset of [0.24, 0.39]) {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.07, 14), headMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(sx * (W * offset), 0.49, frontZ + 0.02);
+        bodyGroup.add(ring);
+      }
+    }
+  } else if (carDef.brand === 'rx7') {
+    // Mazda RX-7: wide front bumper smile grille + sleek twin headlights
+    const smile = new THREE.Mesh(new THREE.BoxGeometry(W * 0.64, 0.16, 0.06), darkMat);
+    smile.position.set(0, 0.36, frontZ);
+    bodyGroup.add(smile);
+    for (const sx of [-1, 1]) {
+      addHeadlight(sx * (W * 0.32), 0.56, 0.28, 0.10);
     }
   } else if (carDef.brand === 'mercedes') {
     // Panamericana wide grille with vertical chrome slats
@@ -739,11 +928,22 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   const tailMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, emissive: 0xff1e42, emissiveIntensity: 0.7 });
   const tailZ = -L / 2 - 0.04;
   const taillights = [];
-  if (carDef.brand === 'audi') {
+  if (carDef.brand === 'audi' || carDef.brand === 'muscle' || carDef.brand === 'rx7') {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(W * 0.88, 0.09, 0.06), tailMat);
     bar.position.set(0, 0.6, tailZ);
     bodyGroup.add(bar);
     taillights.push(bar);
+  } else if (carDef.brand === 'nissan_gtr') {
+    // Iconic 4 round quad GT-R taillights!
+    for (const sx of [-1, 1]) {
+      for (const txOff of [0.22, 0.37]) {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.06, 16), tailMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(sx * (W * txOff), 0.60, tailZ);
+        bodyGroup.add(ring);
+        taillights.push(ring);
+      }
+    }
   } else {
     for (const sx of [-1, 1]) {
       const tl = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.11, 0.06), tailMat);
@@ -753,8 +953,8 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
     }
   }
 
-  // Spoiler (standard lip or big GT Wing, attached to bodyGroup!)
-  if (visualMods.gt_wing) {
+  // Spoiler (standard lip, GT3 RS swan-neck wing, or big GT Wing, attached to bodyGroup!)
+  if (visualMods.gt_wing || carDef.brand === 'porsche') {
     const pylonL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.18), darkMat);
     pylonL.position.set(-W * 0.25, 0.96, -L / 2 + 0.25);
     const pylonR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.18), darkMat);
