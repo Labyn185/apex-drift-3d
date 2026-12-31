@@ -359,6 +359,9 @@
       document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
       if (btn.dataset.tab === 'skins') renderSkins();
       if (btn.dataset.tab === 'tuning') renderTuning();
+      if (btn.dataset.tab === 'online' && window.multiplayer && window.multiplayer.role === 'offline') {
+        window.multiplayer.publishNick(profile.nickname || 'APEX_UA');
+      }
     });
   });
 
@@ -862,6 +865,7 @@
     }
     for (const r of aiRivals) scene.add(r.mesh);
 
+    if (window.multiplayer) window.multiplayer.setContext(map.id, gameMode);
     resetPlayer();
   }
 
@@ -929,8 +933,8 @@
     clearEffects();
     resetPlayer();
 
-    if (gameMode === 'online' && !fromRemote && window.multiplayer && window.multiplayer.role === 'offline') {
-      const fNick = quickFriendNick.value.trim();
+    if (gameMode === 'online' && !fromRemote && window.multiplayer && (window.multiplayer.role === 'offline' || window.multiplayer.role === 'passive')) {
+      const fNick = quickFriendNick.value.trim() || friendNickInput.value.trim();
       if (fNick) window.multiplayer.joinRoom(profile.nickname || 'APEX_UA', fNick);
       else window.multiplayer.hostRoom(profile.nickname || 'APEX_UA');
     }
@@ -943,7 +947,8 @@
     if (!fromRemote && window.multiplayer && window.multiplayer.role === 'host') {
       window.multiplayer.broadcastStart(selectedMap.id, gameMode);
     }
-    hudOnlineCount.classList.toggle('hidden', !window.multiplayer || window.multiplayer.role === 'offline');
+    const onlineActive = window.multiplayer && (window.multiplayer.role === 'host' || window.multiplayer.role === 'client');
+    hudOnlineCount.classList.toggle('hidden', !onlineActive);
 
     hudBestMap.textContent = `Рекорд траси: ${(profile.records[selectedMap.id] || 0).toLocaleString('uk-UA')}`;
     hudModeLabel.textContent =
@@ -2044,12 +2049,22 @@
     window.multiplayer.onStatusChange = (text, isOnline) => {
       onlineStatusBadge.textContent = text;
       onlineStatusBadge.style.color = isOnline ? '#4ade80' : '#08d9d6';
-      disconnectOnlineBtn.classList.toggle('hidden', window.multiplayer.role === 'offline');
-      hudOnlineCount.classList.toggle('hidden', window.multiplayer.role === 'offline');
+      const inRoom = window.multiplayer.role === 'host' || window.multiplayer.role === 'client';
+      disconnectOnlineBtn.classList.toggle('hidden', !inRoom);
+      hudOnlineCount.classList.toggle('hidden', !inRoom);
     };
     window.multiplayer.onPlayersChange = (list) => {
       onlinePlayersBox.innerHTML = `<span>👥 Учасники (${list.length}): <strong>${list.join(', ')}</strong></span>`;
       hudOnlineNum.textContent = String(list.length);
+    };
+    window.multiplayer.onRemoteMapSync = (mapId) => {
+      if (gameState !== 'menu') return;
+      const targetMap = window.MAPS.find((m) => m.id === mapId);
+      if (targetMap && targetMap.id !== selectedMap.id) {
+        selectedMap = targetMap;
+        loadTrack(targetMap);
+        renderMaps();
+      }
     };
     window.multiplayer.onRemoteStart = (mapId, rMode) => {
       const targetMap = window.MAPS.find((m) => m.id === mapId);
@@ -2166,8 +2181,8 @@
       }
       updateHUD();
 
-      // Broadcast online multiplayer state (~22 Hz)
-      if (window.multiplayer && window.multiplayer.role !== 'offline') {
+      // Broadcast online multiplayer state (~22 Hz) when connected in a room
+      if (window.multiplayer && (window.multiplayer.role === 'host' || window.multiplayer.role === 'client')) {
         netSendAccum += dt;
         if (netSendAccum >= 0.045) {
           netSendAccum = 0;
@@ -2198,12 +2213,20 @@
   }
 
   // Nickname & Online Multiplayer listeners
+  let nickPublishTimer = null;
   nicknameInput.value = profile.nickname || 'APEX_UA';
   nicknameInput.addEventListener('input', () => {
     const val = nicknameInput.value.trim().toUpperCase().slice(0, 10);
     profile.nickname = val || 'APEX_UA';
     saveProfile();
     rebuildPlayerCarMesh();
+    if (window.multiplayer) {
+      if (nickPublishTimer) clearTimeout(nickPublishTimer);
+      nickPublishTimer = setTimeout(() => {
+        if (window.multiplayer.role === 'host') window.multiplayer.hostRoom(profile.nickname);
+        else if (window.multiplayer.role !== 'client') window.multiplayer.publishNick(profile.nickname);
+      }, 350);
+    }
   });
 
   hostOnlineBtn.addEventListener('click', () => {
@@ -2212,23 +2235,32 @@
     }
   });
 
-  joinOnlineBtn.addEventListener('click', () => {
+  function triggerJoinByNick() {
     const fNick = friendNickInput.value.trim();
-    if (!fNick) return;
-    if (window.multiplayer) {
-      window.multiplayer.joinRoom(profile.nickname || 'APEX_UA', fNick);
-    }
+    if (!fNick || !window.multiplayer) return;
+    window.multiplayer.joinRoom(profile.nickname || 'APEX_UA', fNick);
+  }
+  joinOnlineBtn.addEventListener('click', triggerJoinByNick);
+  friendNickInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') triggerJoinByNick();
   });
 
-  quickJoinBtn.addEventListener('click', () => {
+  function triggerQuickJoin() {
     const fNick = quickFriendNick.value.trim();
     if (!window.multiplayer) return;
     if (fNick) window.multiplayer.joinRoom(profile.nickname || 'APEX_UA', fNick);
     else window.multiplayer.hostRoom(profile.nickname || 'APEX_UA');
+  }
+  quickJoinBtn.addEventListener('click', triggerQuickJoin);
+  quickFriendNick.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') triggerQuickJoin();
   });
 
   disconnectOnlineBtn.addEventListener('click', () => {
-    if (window.multiplayer) window.multiplayer.disconnect();
+    if (window.multiplayer) {
+      window.multiplayer.disconnect();
+      window.multiplayer.publishNick(profile.nickname || 'APEX_UA');
+    }
     for (const rc of remoteCars.values()) scene.remove(rc.mesh);
     remoteCars.clear();
   });
@@ -2243,5 +2275,6 @@
   loadTrack(selectedMap);
   rebuildPlayerCarMesh();
   updateSoundButtons();
+  if (window.multiplayer) window.multiplayer.publishNick(profile.nickname || 'APEX_UA');
   requestAnimationFrame(animate);
 })();
