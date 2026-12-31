@@ -300,6 +300,30 @@ class SoundEngine {
     osc.stop(now + 0.1);
   }
 
+  playShiftBlowOff() {
+    if (!this.initialized || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const bufLen = Math.floor(this.ctx.sampleRate * 0.18);
+    const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) ch[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(3600, now);
+    filter.frequency.exponentialRampToValueAtTime(1400, now + 0.16);
+    filter.Q.value = 3.2;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.055, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(now);
+    src.stop(now + 0.18);
+  }
+
   speak(text, cooldownMs = 3600) {
     if (!this.enabled) return;
     const now = Date.now();
