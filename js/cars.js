@@ -572,24 +572,7 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   hazardBtn.position.set(0.28, 0.84, 0.40);
   cockpitGroup.add(consoleBox, shifterStick, shifterKnob, handbrakeLever, ambientStrip, hazardBtn);
 
-  // Subtle 1st-Person Windshield Dust & Grime Layer (scales cleanly with dirt & scratches)
-  const windshieldGrimeCanvas = document.createElement('canvas');
-  windshieldGrimeCanvas.width = 256;
-  windshieldGrimeCanvas.height = 128;
-  const windshieldGrimeCtx = windshieldGrimeCanvas.getContext('2d');
-  const windshieldGrimeTex = new THREE.CanvasTexture(windshieldGrimeCanvas);
-  const cockpitGrimeMat = new THREE.MeshBasicMaterial({
-    map: windshieldGrimeTex,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false
-  });
-  const cockpitGrimePane = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.72, 0.44), cockpitGrimeMat);
-  cockpitGrimePane.position.set(0, 1.18, 0.35);
-  cockpitGrimePane.rotation.y = Math.PI;
-  cockpitGroup.add(cockpitGrimePane);
-
-  // Sun visors at very top corners of windshield
+  // Sun visors at very top corners of windshield (keep windshield view 100% crystal clear!)
   for (const sx of [-1, 1]) {
     const visor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.03), darkMat);
     visor.position.set(sx * 0.24, 1.38, 0.33);
@@ -906,9 +889,6 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
     cockpitWheel,
     exteriorCabin,
     cockpitGroup,
-    cockpitGrimeMat,
-    windshieldGrimeCtx,
-    windshieldGrimeTex,
     wearCtx,
     wearTex,
     lastWearKey: '',
@@ -939,9 +919,6 @@ window.update3DCarWear = function (carMesh, dirtRatio = 0, scratchRatio = 0, map
     const cleanTire = new window.THREE.Color(0x111827);
     const mudTire = new window.THREE.Color(mapId === 'ice' ? 0x64748b : (mapId === 'canyon' ? 0x5c3a21 : 0x3b2f24));
     ud.tireMat.color.copy(cleanTire).lerp(mudTire, d * 0.88);
-  }
-  if (ud.cockpitGrimeMat) {
-    ud.cockpitGrimeMat.opacity = Math.min(0.65, d * 0.55 + s * 0.35);
   }
 
   // Deterministic redraw every ~4% change so splatters & scratches stay crisp with zero flicker
@@ -1005,34 +982,6 @@ window.update3DCarWear = function (carMesh, dirtRatio = 0, scratchRatio = 0, map
     ctx.stroke();
   }
   ud.wearTex.needsUpdate = true;
-
-  // Update 1st-person windshield dust & corner wiper streaks
-  if (ud.windshieldGrimeCtx) {
-    const gctx = ud.windshieldGrimeCtx;
-    gctx.clearRect(0, 0, 256, 128);
-    const specks = Math.floor(d * 110 + s * 45);
-    for (let i = 0; i < specks; i++) {
-      const gx = seeded(i * 5 + 900) * 256;
-      const gy = seeded(i * 5 + 901) * 128;
-      // Keep direct driver eye-center slightly clearer than outer edges
-      const centerDist = Math.hypot((gx - 128) / 128, (gy - 64) / 64);
-      if (centerDist < 0.35 && i % 3 !== 0) continue;
-      if (i >= Math.floor(d * 110)) {
-        gctx.strokeStyle = 'rgba(226, 232, 240, 0.7)';
-        gctx.lineWidth = 1.2;
-        gctx.beginPath();
-        gctx.moveTo(gx, gy);
-        gctx.lineTo(gx + 16, gy + 7);
-        gctx.stroke();
-      } else {
-        gctx.fillStyle = isIce ? 'rgba(241, 245, 249, 0.55)' : 'rgba(120, 82, 48, 0.52)';
-        gctx.beginPath();
-        gctx.arc(gx, gy, 1.5 + seeded(i * 9) * 3.5, 0, Math.PI * 2);
-        gctx.fill();
-      }
-    }
-    ud.windshieldGrimeTex.needsUpdate = true;
-  }
 };
 
 window.update3DCarDashboard = function (carMesh, st) {
