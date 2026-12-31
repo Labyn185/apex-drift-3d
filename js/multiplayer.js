@@ -44,12 +44,19 @@
       this.remotePlayers = new Map(); // playerId -> state
       this._retryTimer = null;
       this._passiveTimer = null;
+      this._heartbeatTimer = null;
       this._sessionSeq = 0;
       this.onStatusChange = null;
       this.onPlayersChange = null;
       this.onRemoteStart = null;
       this.onRemoteState = null;
       this.onRemoteMapSync = null;
+      this.onRemoteLeave = null;
+      this.onRemoteLeaveRace = null;
+
+      window.addEventListener('beforeunload', () => {
+        this._sendBye();
+      });
     }
 
     setContext(mapId, gameMode) {
@@ -62,20 +69,62 @@
     }
 
     _notifyPlayers() {
-      if (this.onPlayersChange) {
-        const seen = new Set([this.myNick]);
-        const list = [this.myNick];
-        for (const p of this.remotePlayers.values()) {
-          if (p.nick && !seen.has(p.nick)) {
-            seen.add(p.nick);
-            list.push(p.nick);
+      if (!this.onPlayersChange) return;
+      const counts = new Map();
+      const addLabel = (nick) => {
+        const clean = nick || 'ГРАВЕЦЬ';
+        const c = (counts.get(clean) || 0) + 1;
+        counts.set(clean, c);
+        return c === 1 ? clean : `${clean} #${c}`;
+      };
+      const list = [addLabel(this.myNick)];
+      for (const p of this.remotePlayers.values()) {
+        list.push(addLabel(p.nick));
+      }
+      this.onPlayersChange(list);
+    }
+
+    _startHeartbeat() {
+      if (this._heartbeatTimer) clearInterval(this._heartbeatTimer);
+      this._heartbeatTimer = setInterval(() => {
+        if (this.role !== 'host' && this.role !== 'client') return;
+        const now = Date.now();
+        let removed = false;
+        for (const [pid, p] of this.remotePlayers.entries()) {
+          if (p.lastSeen && now - p.lastSeen > 9500) {
+            this.remotePlayers.delete(pid);
+            if (this.onRemoteLeave) this.onRemoteLeave(pid);
+            removed = true;
           }
         }
-        this.onPlayersChange(list);
+        if (removed) this._notifyPlayers();
+        this._broadcastRaw({
+          type: 'ping',
+          nick: this.myNick,
+          mapId: this.currentMapId,
+          senderId: this.myTabId
+        });
+      }, 3000);
+    }
+
+    _sendBye() {
+      if (this.role === 'offline') return;
+      this._broadcastRaw({ type: 'bye', senderId: this.myTabId });
+    }
+
+    _broadcastRaw(pkt) {
+      for (const conn of this.conns.values()) {
+        if (conn.open) {
+          try { conn.send(pkt); } catch {}
+        }
+      }
+      if (this.bc) {
+        try { this.bc.postMessage(pkt); } catch {}
       }
     }
 
     disconnect(silent = false) {
+      this._sendBye();
       this._sessionSeq++;
       if (this._retryTimer) {
         clearTimeout(this._retryTimer);
@@ -84,6 +133,10 @@
       if (this._passiveTimer) {
         clearTimeout(this._passiveTimer);
         this._passiveTimer = null;
+      }
+      if (this._heartbeatTimer) {
+        clearInterval(this._heartbeatTimer);
+        this._heartbeatTimer = null;
       }
       if (this.bc) {
         this.bc.close();
@@ -96,6 +149,9 @@
       if (this.peer) {
         try { this.peer.destroy(); } catch {}
         this.peer = null;
+      }
+      for (const pid of this.remotePlayers.keys()) {
+        if (this.onRemoteLeave) this.onRemoteLeave(pid);
       }
       this.remotePlayers.clear();
       this.hasBcPeer = false;
@@ -126,14 +182,58 @@
       this._sendTo(senderId, pkt);
     }
 
+    _relayToPeers(senderId, pkt) {
+      if (this.role !== 'host') return;
+      for (const [pid, conn] of this.conns.entries()) {
+        if (pid !== senderId && conn.open) {
+          try { conn.send(pkt); } catch {}
+        }
+      }
+    }
+
     _handleIncomingPacket(senderId, pkt, viaBc = false) {
       if (!pkt || !pkt.type) return;
+
+      if (pkt.type === 'bye') {
+        if (this.remotePlayers.has(senderId)) {
+          this.remotePlayers.delete(senderId);
+          this._notifyPlayers();
+        }
+        if (this.onRemoteLeave) this.onRemoteLeave(senderId);
+        this._relayToPeers(senderId, pkt);
+        return;
+      }
+
+      if (pkt.type === 'leave_race') {
+        if (this.onRemoteLeaveRace) this.onRemoteLeaveRace(senderId);
+        this._relayToPeers(senderId, pkt);
+        return;
+      }
+
+      if (pkt.type === 'map_sync') {
+        if (pkt.mapId && this.onRemoteMapSync) this.onRemoteMapSync(pkt.mapId);
+        this._relayToPeers(senderId, pkt);
+        return;
+      }
+
+      if (pkt.type === 'ping') {
+        const ex = this.remotePlayers.get(senderId);
+        if (ex) {
+          ex.lastSeen = Date.now();
+          if (pkt.nick && ex.nick !== pkt.nick) {
+            ex.nick = pkt.nick;
+            this._notifyPlayers();
+          }
+        }
+        return;
+      }
 
       if (pkt.type === 'hello') {
         if (viaBc) this.hasBcPeer = true;
         const wasPassive = this.role === 'passive';
         if (wasPassive) {
           this.role = 'host';
+          this._startHeartbeat();
           this._notifyStatus(`ХОСТ: ${this.myNick}`, true);
         } else if (this.role === 'client') {
           this._notifyStatus(`У КІМНАТІ: ${this.targetNick || pkt.nick || 'ДРУГ'}`, true);
@@ -143,6 +243,8 @@
         if (!existing || existing.nick !== pkt.nick) {
           this.remotePlayers.set(senderId, { id: senderId, nick: pkt.nick || 'ГРАВЕЦЬ', lastSeen: Date.now() });
           this._notifyPlayers();
+        } else {
+          existing.lastSeen = Date.now();
         }
 
         if (this.role === 'client' && pkt.mapId && this.onRemoteMapSync) {
@@ -160,18 +262,13 @@
           }, viaBc);
         }
       } else if (pkt.type === 'start') {
-        if (this.role === 'host') {
-          for (const [pid, conn] of this.conns.entries()) {
-            if (pid !== senderId && conn.open) {
-              try { conn.send(pkt); } catch {}
-            }
-          }
-        }
+        this._relayToPeers(senderId, pkt);
         if (this.onRemoteStart) this.onRemoteStart(pkt.mapId, pkt.gameMode);
       } else if (pkt.type === 'state') {
         if (viaBc) this.hasBcPeer = true;
         if (this.role === 'passive') {
           this.role = 'host';
+          this._startHeartbeat();
           this._notifyStatus(`ХОСТ: ${this.myNick}`, true);
         } else if (this.role === 'client') {
           this._notifyStatus(`У КІМНАТІ: ${this.targetNick || pkt.nick || 'ДРУГ'}`, true);
@@ -182,15 +279,7 @@
         this.remotePlayers.set(senderId, { ...pkt, id: senderId, lastSeen: Date.now() });
         if (isNew) this._notifyPlayers();
         if (this.onRemoteState) this.onRemoteState(senderId, pkt);
-
-        // Relay state if acting as PeerJS host with multiple clients
-        if (this.role === 'host') {
-          for (const [pid, conn] of this.conns.entries()) {
-            if (pid !== senderId && conn.open) {
-              try { conn.send(pkt); } catch {}
-            }
-          }
-        }
+        this._relayToPeers(senderId, pkt);
       }
     }
 
@@ -220,7 +309,6 @@
       this._notifyStatus('ОФЛАЙН (ДОСТУПНИЙ ПО НІКУ)', false);
       this._notifyPlayers();
 
-      // Announce presence to any tab already waiting on this nickname
       if (clean !== 'APEX_UA' && this.bc) {
         this.bc.postMessage({
           type: 'hello',
@@ -232,7 +320,6 @@
         });
       }
 
-      // Only claim public PeerJS nick ID automatically when user customized their nick off default APEX_UA
       if (clean !== 'APEX_UA' && typeof window.Peer !== 'undefined') {
         const seq = this._sessionSeq;
         this._passiveTimer = setTimeout(() => {
@@ -271,6 +358,7 @@
             this.conns.set(conn.peer, conn);
             if (this.role === 'passive') {
               this.role = 'host';
+              this._startHeartbeat();
               this._notifyStatus(`ХОСТ: ${this.myNick}`, true);
             }
             conn.send({
@@ -289,6 +377,7 @@
           conn.on('close', () => {
             this.conns.delete(conn.peer);
             this.remotePlayers.delete(conn.peer);
+            if (this.onRemoteLeave) this.onRemoteLeave(conn.peer);
             this._notifyPlayers();
           });
         });
@@ -314,10 +403,10 @@
       this.roomSlug = slug;
       this.role = 'host';
       this._setupLocalBroadcast(slug);
+      this._startHeartbeat();
       this._notifyStatus('СТВОРЕННЯ КІМНАТИ...', false);
       this._notifyPlayers();
 
-      // Announce on same-browser tabs immediately in case a friend tab is waiting
       if (this.bc) {
         this.bc.postMessage({
           type: 'hello',
@@ -341,6 +430,7 @@
       this.roomSlug = slug;
       this.role = 'client';
       this._setupLocalBroadcast(slug);
+      this._startHeartbeat();
       this._notifyStatus(`ПОШУК ${this.targetNick}...`, false);
       this._notifyPlayers();
 
@@ -356,7 +446,6 @@
       };
 
       sendBcHello();
-      // Re-ping BroadcastChannel briefly in case other tab just finished initializing
       setTimeout(sendBcHello, 300);
 
       if (typeof window.Peer === 'undefined') {
@@ -402,6 +491,7 @@
             conn.on('close', () => {
               this.conns.delete(hostPeerId);
               this.remotePlayers.delete(hostPeerId);
+              if (this.onRemoteLeave) this.onRemoteLeave(hostPeerId);
               this._notifyPlayers();
               if (!this.hasBcPeer && this.role === 'client') {
                 this._notifyStatus('ХОСТ ВІДКЛЮЧИВСЯ', false);
@@ -411,7 +501,6 @@
 
           p.on('error', () => {
             if (seq !== this._sessionSeq) return;
-            // Never overwrite an active same-browser BroadcastChannel session!
             if (this.hasBcPeer || this.remotePlayers.size > 0) return;
 
             sendBcHello();
@@ -433,27 +522,26 @@
       attemptPeerConnect();
     }
 
+    broadcastMapSync(mapId) {
+      this.setContext(mapId, this.currentGameMode);
+      if (this.role !== 'host') return;
+      this._broadcastRaw({ type: 'map_sync', mapId, senderId: this.myTabId });
+    }
+
+    broadcastLeaveRace() {
+      if (this.role !== 'host' && this.role !== 'client') return;
+      this._broadcastRaw({ type: 'leave_race', senderId: this.myTabId });
+    }
+
     broadcastStart(mapId, gameMode) {
       this.setContext(mapId, gameMode);
       if (this.role === 'offline') return;
-      const pkt = { type: 'start', mapId, gameMode, senderId: this.myTabId };
-      for (const conn of this.conns.values()) {
-        if (conn.open) {
-          try { conn.send(pkt); } catch {}
-        }
-      }
-      if (this.bc) this.bc.postMessage(pkt);
+      this._broadcastRaw({ type: 'start', mapId, gameMode, senderId: this.myTabId });
     }
 
     broadcastState(state) {
-      if (this.role === 'offline') return;
-      const pkt = { type: 'state', ...state, senderId: this.myTabId };
-      for (const conn of this.conns.values()) {
-        if (conn.open) {
-          try { conn.send(pkt); } catch {}
-        }
-      }
-      if (this.bc) this.bc.postMessage(pkt);
+      if (this.role !== 'host' && this.role !== 'client') return;
+      this._broadcastRaw({ type: 'state', ...state, senderId: this.myTabId });
     }
   }
 
