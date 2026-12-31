@@ -1308,7 +1308,7 @@ window.build3DTrack = function (map, samples) {
   washRoof.position.set(0, 3.9, 0);
   const washSign = new THREE.Mesh(
     new THREE.BoxGeometry(5.3, 1.15, 0.25),
-    new THREE.MeshBasicMaterial({ map: createBillboardTexture('АВТОМИЙКА', '4 🪙 • ЧИСТО!', '#0c4a6e', '#38bdf8') })
+    new THREE.MeshBasicMaterial({ map: createBillboardTexture('АВТОМИЙКА', '4 МОНЕТИ • ЧИСТО!', '#0c4a6e', '#38bdf8') })
   );
   washSign.position.set(0, 4.7, -2.55);
   washSign.rotation.y = Math.PI;
