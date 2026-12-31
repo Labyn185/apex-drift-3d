@@ -546,14 +546,24 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   cabinMesh.castShadow = true;
   exteriorCabin.add(cabinMesh);
 
-  // Sculpted body-colored Roof & A/B/C Pillars aligned to tapered greenhouse
+  // Sculpted body-colored Roof, Panoramic Sunroof, Roof Rails & A/B/C Pillars aligned to tapered greenhouse
   const cabinW = W * 0.72;
   const roofCap = new THREE.Mesh(new THREE.BoxGeometry(W * 0.62, 0.042, L * 0.23), bodyMat);
   roofCap.position.set(0, 1.168, -L * 0.12);
+  const roofSunroof = new THREE.Mesh(
+    new THREE.BoxGeometry(W * 0.44, 0.016, L * 0.15),
+    new THREE.MeshPhysicalMaterial({ color: 0x04070d, metalness: 0.3, roughness: 0.05, clearcoat: 1.0 })
+  );
+  roofSunroof.position.set(0, 1.186, -L * 0.09);
+  for (const sx of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.012, L * 0.23), darkMat);
+    rail.position.set(sx * (W * 0.28), 1.19, -L * 0.12);
+    exteriorCabin.add(rail);
+  }
   const sharkFin = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.12, 4), bodyMat);
   sharkFin.position.set(0, 1.23, -L * 0.21);
   sharkFin.rotation.x = -0.3;
-  exteriorCabin.add(roofCap, sharkFin);
+  exteriorCabin.add(roofCap, roofSunroof, sharkFin);
 
   const aLen = Math.hypot(L * 0.21, 0.41) * 0.90;
   const aTilt = -Math.atan2(L * 0.21, 0.41);
@@ -600,20 +610,51 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
 
   bodyGroup.add(exteriorCabin);
 
-  // Visible 3D Sport Bucket Seats inside the cabin (seen through tinted glass in 3rd-person view!)
-  const seatMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78, metalness: 0.1 });
-  const seatAccentMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.5 });
+  // Visible 3D Interior Structure inside cabin (Anatomical Bucket Seats, Rear Bench & Interior Dash silhouette)
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x161d29, roughness: 0.80, metalness: 0.08 });
+  const seatAccentMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.45 });
   for (const sx of [-W * 0.17, W * 0.17]) {
-    const seatBase = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.10, 0.42), seatMat);
+    const seatBase = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.42), seatMat);
     seatBase.position.set(sx, 0.64, -0.02);
-    const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.09), seatMat);
-    seatBack.position.set(sx, 0.86, -0.20);
+    const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.40, 0.08), seatMat);
+    seatBack.position.set(sx, 0.85, -0.20);
     seatBack.rotation.x = -0.18;
-    const headRest = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.14, 0.07), seatAccentMat);
-    headRest.position.set(sx, 1.06, -0.24);
+    // Lateral side bolsters on bucket seats
+    for (const bsx of [-0.15, 0.15]) {
+      const bolster = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.34, 0.12), seatMat);
+      bolster.position.set(sx + bsx, 0.82, -0.17);
+      bolster.rotation.x = -0.18;
+      exteriorCabin.add(bolster);
+    }
+    const headRest = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.07), seatAccentMat);
+    headRest.position.set(sx, 1.07, -0.24);
     headRest.rotation.x = -0.15;
     exteriorCabin.add(seatBase, seatBack, headRest);
   }
+  // Rear Bench & Headrests visible through rear/side glass
+  const rearBench = new THREE.Mesh(new THREE.BoxGeometry(W * 0.56, 0.18, 0.36), seatMat);
+  rearBench.position.set(0, 0.68, -L * 0.24);
+  const rearBack = new THREE.Mesh(new THREE.BoxGeometry(W * 0.54, 0.34, 0.08), seatMat);
+  rearBack.position.set(0, 0.86, -L * 0.30);
+  rearBack.rotation.x = -0.22;
+  exteriorCabin.add(rearBench, rearBack);
+  for (const rx of [-W * 0.16, W * 0.16]) {
+    const rHead = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.11, 0.06), seatMat);
+    rHead.position.set(rx, 1.02, -L * 0.31);
+    exteriorCabin.add(rHead);
+  }
+  // Exterior-visible interior dashboard top & steering wheel rim
+  const extDash = new THREE.Mesh(new THREE.BoxGeometry(W * 0.62, 0.12, 0.32), seatMat);
+  extDash.position.set(0, 0.78, L * 0.10);
+  const extWheel = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.02, 8, 18), darkMat);
+  extWheel.position.set(-W * 0.16, 0.87, L * 0.02);
+  extWheel.rotation.x = -0.32;
+  exteriorCabin.add(extDash, extWheel);
+
+  // Chassis Undertray Floor Pan (prevents hollow underside gaps!)
+  const undertray = new THREE.Mesh(new THREE.BoxGeometry(W * 0.76, 0.04, L * 0.92), wellMat);
+  undertray.position.set(0, 0.19, 0);
+  bodyGroup.add(undertray);
 
   // Sculpted Wheel Arch Flares (fender flares) & Dark Inner Wheel Wells around all 4 wheels
   const archFlareGeo = new THREE.TorusGeometry(0.36, 0.036, 8, 16, Math.PI);
@@ -696,15 +737,38 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
     bodyGroup.add(sideWear);
   }
 
-  // Small realistic exterior details aligned to sculpted body
+  // Small realistic exterior details & crisp Panel Gaps aligned to sculpted body
+  const gapMat = new THREE.MeshBasicMaterial({ color: 0x05070a });
+  const hoodTilt = Math.atan2(cowlY - noseY, L * 0.36);
+
+  // Hood Shut Lines (left, right, and front cowl gap fitted on hood plane)
+  for (const sx of [-1, 1]) {
+    const hGap = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.011, L * 0.30), gapMat);
+    hGap.position.set(sx * (W * 0.26), hoodMidY + 0.024, L * 0.29);
+    hGap.rotation.x = hoodTilt;
+    bodyGroup.add(hGap);
+  }
+  const hFrontGap = new THREE.Mesh(new THREE.BoxGeometry(W * 0.52, 0.011, 0.011), gapMat);
+  hFrontGap.position.set(0, noseY + 0.022, halfL - 0.12);
+  // Trunk Shut Lines
+  const trunkGap = new THREE.Mesh(new THREE.BoxGeometry(W * 0.52, 0.011, 0.011), gapMat);
+  trunkGap.position.set(0, trunkY + 0.026, -L * 0.36);
+  bodyGroup.add(hFrontGap, trunkGap);
+
   const hoodVent = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.025, 0.22), darkMat);
   hoodVent.position.set(0, hoodMidY + 0.028, L * 0.28);
-  hoodVent.rotation.x = Math.atan2(cowlY - noseY, L * 0.36);
+  hoodVent.rotation.x = hoodTilt;
   bodyGroup.add(hoodVent);
 
-  const lowerIntake = new THREE.Mesh(new THREE.BoxGeometry(W * 0.56, 0.09, 0.05), darkMat);
-  lowerIntake.position.set(0, 0.26, L / 2 + 0.04);
+  // Lower Front Bumper Intercooler Opening + Metal Cooling Fins
+  const lowerIntake = new THREE.Mesh(new THREE.BoxGeometry(W * 0.56, 0.10, 0.05), darkMat);
+  lowerIntake.position.set(0, 0.26, L / 2 + 0.038);
   bodyGroup.add(lowerIntake);
+  for (let iy = 0.225; iy <= 0.295; iy += 0.024) {
+    const finBar = new THREE.Mesh(new THREE.BoxGeometry(W * 0.52, 0.008, 0.055), chromeMat);
+    finBar.position.set(0, iy, L / 2 + 0.042);
+    bodyGroup.add(finBar);
+  }
 
   const fuelCap = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.025, 12), darkMat);
   fuelCap.rotation.z = Math.PI / 2;
@@ -714,20 +778,25 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   for (const sx of [-1, 1]) {
     const sideVent = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.12, 0.06), darkMat);
     sideVent.position.set(sx * (baseHW * 0.97), 0.48, L * 0.18);
-    const doorSeam = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.36, 0.015), darkMat);
-    doorSeam.position.set(sx * (baseHW * 0.96), 0.46, -L * 0.12);
-    bodyGroup.add(sideVent, doorSeam);
+    // Front & rear vertical door shut lines + sill line
+    const doorFrontSeam = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.42, 0.012), gapMat);
+    doorFrontSeam.position.set(sx * (baseHW * 0.96), 0.45, L * 0.13);
+    const doorRearSeam = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.40, 0.012), gapMat);
+    doorRearSeam.position.set(sx * (baseHW * 0.96), 0.46, -L * 0.18);
+    bodyGroup.add(sideVent, doorFrontSeam, doorRearSeam);
   }
 
   for (const sx of [-1, 1]) {
-    // Side skirts & door handles
-    const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, L * 0.52), darkMat);
-    skirt.position.set(sx * (baseHW * 0.93), 0.22, 0);
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.032, 0.16), chromeMat);
+    // Side skirts, canard winglets & body-colored door handles
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.08, L * 0.52), darkMat);
+    skirt.position.set(sx * (baseHW * 0.94), 0.22, 0);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.034, 0.16), bodyMat);
     handle.position.set(sx * (baseHW * 0.96), 0.55, -0.05);
-    bodyGroup.add(skirt, handle);
+    const handleRecess = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.045, 0.18), gapMat);
+    handleRecess.position.set(sx * (baseHW * 0.955), 0.55, -0.05);
+    bodyGroup.add(skirt, handle, handleRecess);
 
-    // Rounded Side Mirrors with stalks
+    // Aerodynamic Side Mirrors with housings & turn-indicator strip
     const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.045), darkMat);
     stalk.position.set(sx * (baseHW * 0.93), 0.77, L * 0.12);
     const mirror = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), bodyMat);
@@ -735,12 +804,19 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
     mirror.position.set(sx * (baseHW * 1.07), 0.79, L * 0.11);
     bodyGroup.add(stalk, mirror);
 
-    // Quad / Dual Chrome Exhaust Tips
+    // Muffler Box + Quad Chrome Exhaust Tips with dark inner bore
+    const muffler = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.26, 10), darkMat);
+    muffler.rotation.z = Math.PI / 2;
+    muffler.position.set(sx * 0.34, 0.22, -L / 2 + 0.14);
+    bodyGroup.add(muffler);
     for (const exOff of [0.28, 0.41]) {
       const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.22, 12), chromeMat);
       pipe.rotation.x = Math.PI / 2;
       pipe.position.set(sx * exOff, 0.23, -L / 2 - 0.05);
-      bodyGroup.add(pipe);
+      const innerHole = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.02, 10), gapMat);
+      innerHole.rotation.x = Math.PI / 2;
+      innerHole.position.set(sx * exOff, 0.23, -L / 2 - 0.155);
+      bodyGroup.add(pipe, innerHole);
     }
   }
 
@@ -766,9 +842,20 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   bodyGroup.add(brakeGlowLight);
 
   // Front splitter fitted cleanly to tapered front nose
+  // High-mount 3rd Brake Light + Front Splitter w/ Support Struts
+  const thirdBrake = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.028, 0.03), tailMat);
+  thirdBrake.position.set(0, 1.13, -L * 0.245);
+  exteriorCabin.add(thirdBrake);
+
   const splitter = new THREE.Mesh(new THREE.BoxGeometry(W * 0.88, 0.05, 0.26), darkMat);
   splitter.position.set(0, 0.20, L / 2 + 0.01);
   bodyGroup.add(splitter);
+  for (const sx of [-0.32, 0.32]) {
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.12, 6), chromeMat);
+    strut.position.set(sx, 0.24, L / 2 + 0.08);
+    strut.rotation.x = 0.25;
+    bodyGroup.add(strut);
+  }
 
   // Rear diffuser with aerodynamic vertical fins
   const diffuser = new THREE.Mesh(new THREE.BoxGeometry(W - 0.12, 0.12, 0.24), darkMat);
@@ -780,10 +867,11 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
     bodyGroup.add(fin);
   }
 
-  // Detailed 1st-Person Cockpit Interior (A-pillars, dashboard, LIVE analog+digital cluster, console, mirror, sport wheel)
+  // Detailed 1st-Person Cockpit Interior (Door Cards, Vents, Climate Controls, Shifter Boot, Cupholders, Pedals, Paddles)
   const cockpitGroup = new THREE.Group();
   const dashMat = new THREE.MeshStandardMaterial({ color: 0x131822, roughness: 0.72, metalness: 0.22 });
   const leatherMat = new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.82, metalness: 0.1 });
+  const carbonTrimMat = new THREE.MeshStandardMaterial({ color: 0x262f3d, roughness: 0.32, metalness: 0.55 });
 
   // Live 2D CanvasTexture for 3D Instrument Cluster inside the car
   const dashCanvas = document.createElement('canvas');
@@ -796,28 +884,83 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   const accentCol = carDef.brand === 'bmw' ? 0x3b82f6 : (carDef.brand === 'mercedes' ? 0xe2e8f0 : 0xff2e63);
   const badgeMat = new THREE.MeshBasicMaterial({ color: accentCol });
 
-  // Dashboard (торпедо)
+  // Two-tier Dashboard (торпедо) + Carbon/Aluminum Passenger Trim Strip + Glovebox
   const dash = new THREE.Mesh(new THREE.BoxGeometry(W * 0.84, 0.22, 0.54), dashMat);
   dash.position.set(0, 0.73, 0.66);
-  cockpitGroup.add(dash);
+  const dashTrim = new THREE.Mesh(new THREE.BoxGeometry(W * 0.80, 0.045, 0.025), carbonTrimMat);
+  dashTrim.position.set(0, 0.76, 0.39);
+  const gloveBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.02), leatherMat);
+  gloveBox.position.set(0.44, 0.67, 0.39);
+  const gloveLatch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.018, 0.028), chromeMat);
+  gloveLatch.position.set(0.40, 0.71, 0.392);
+  cockpitGroup.add(dash, dashTrim, gloveBox, gloveLatch);
 
-  // Center Console + Gear Shifter Lever + Handbrake + Ambient Strip
-  const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.18, 0.78), leatherMat);
-  consoleBox.position.set(0.26, 0.60, 0.34);
-  const shifterStick = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.14, 8), chromeMat);
-  shifterStick.position.set(0.26, 0.74, 0.34);
+  // 4 Air Conditioning Vents (left, center-L, center-R, right)
+  for (const vx of [-0.36, 0.23, 0.36, 0.62]) {
+    const ventFrame = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.055, 0.025), darkMat);
+    ventFrame.position.set(vx, 0.79, 0.39);
+    const ventSlat = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.008, 0.03), chromeMat);
+    ventSlat.position.set(vx, 0.79, 0.392);
+    cockpitGroup.add(ventFrame, ventSlat);
+  }
+
+  // Climate Control Panel + Start/Stop Button + Foot Pedals
+  const climatePanel = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.03), darkMat);
+  climatePanel.position.set(0.32, 0.71, 0.44);
+  for (const kx of [0.25, 0.39]) {
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.025, 14), chromeMat);
+    knob.rotation.x = Math.PI / 2;
+    knob.position.set(kx, 0.71, 0.42);
+    cockpitGroup.add(knob);
+  }
+  const startBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 12), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+  startBtn.rotation.x = Math.PI / 2;
+  startBtn.position.set(0.16, 0.75, 0.39);
+  cockpitGroup.add(climatePanel, startBtn);
+
+  // Footwell Clutch, Brake & Accelerator Pedals
+  for (const [px, pw, ph] of [[-0.14, 0.055, 0.06], [-0.04, 0.07, 0.065], [0.06, 0.045, 0.095]]) {
+    const pedal = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, 0.015), chromeMat);
+    pedal.position.set(px, 0.46, 0.52);
+    pedal.rotation.x = -0.35;
+    cockpitGroup.add(pedal);
+  }
+
+  // Center Console + Gear Shifter w/ Leather Boot + Cupholders + Armrest + Handbrake + Ambient Strip
+  const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.18, 0.86), leatherMat);
+  consoleBox.position.set(0.26, 0.60, 0.30);
+  const shiftBoot = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.065, 0.075, 10), darkMat);
+  shiftBoot.position.set(0.26, 0.71, 0.34);
+  const shifterStick = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.016, 0.12, 8), chromeMat);
+  shifterStick.position.set(0.26, 0.76, 0.34);
   const shifterKnob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), darkMat);
-  shifterKnob.position.set(0.26, 0.81, 0.34);
+  shifterKnob.position.set(0.26, 0.82, 0.34);
+  // Two Aluminum-rimmed Cupholders
+  for (const cz of [0.16, 0.06]) {
+    const cupRing = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.006, 8, 16), chromeMat);
+    cupRing.rotation.x = Math.PI / 2;
+    cupRing.position.set(0.26, 0.695, cz);
+    const cupWell = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.03, 0.04, 12), gapMat);
+    cupWell.position.set(0.26, 0.678, cz);
+    cockpitGroup.add(cupRing, cupWell);
+  }
+  const armrest = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.055, 0.30), dashMat);
+  armrest.position.set(0.26, 0.72, -0.10);
   const handbrakeLever = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.03, 0.16), darkMat);
   handbrakeLever.position.set(0.18, 0.71, 0.18);
   handbrakeLever.rotation.x = 0.28;
   const ambientStrip = new THREE.Mesh(new THREE.BoxGeometry(W * 0.78, 0.012, 0.02), badgeMat);
-  ambientStrip.position.set(0, 0.825, 0.40);
+  ambientStrip.position.set(0, 0.825, 0.39);
   const hazardBtn = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.022, 0.02), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
-  hazardBtn.position.set(0.28, 0.84, 0.40);
-  cockpitGroup.add(consoleBox, shifterStick, shifterKnob, handbrakeLever, ambientStrip, hazardBtn);
+  hazardBtn.position.set(0.32, 0.80, 0.40);
+  cockpitGroup.add(consoleBox, shiftBoot, shifterStick, shifterKnob, armrest, handbrakeLever, ambientStrip, hazardBtn);
 
-  // Sun visors at very top corners of windshield (keep windshield view 100% crystal clear!)
+  // Sun visors + Overhead Roof Console (reading lights & rain sensor housing)
+  const roofConsole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.045, 0.22), dashMat);
+  roofConsole.position.set(0, 1.41, 0.28);
+  const domeLamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.01, 0.04), new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
+  domeLamp.position.set(0, 1.385, 0.26);
+  cockpitGroup.add(roofConsole, domeLamp);
   for (const sx of [-1, 1]) {
     const visor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.03), darkMat);
     visor.position.set(sx * 0.24, 1.38, 0.33);
@@ -833,43 +976,72 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   gaugeScreen.rotation.y = Math.PI;
   cockpitGroup.add(gaugeHood, gaugeScreen);
 
-  // Center Infotainment Display (Navigation / Telemetry look)
+  // Center Infotainment Display (Live UI map/telemetry graphics)
+  const infoCanvas = document.createElement('canvas');
+  infoCanvas.width = 256;
+  infoCanvas.height = 128;
+  const ictx = infoCanvas.getContext('2d');
+  ictx.fillStyle = '#090f1d';
+  ictx.fillRect(0, 0, 256, 128);
+  ictx.fillStyle = '#1e293b';
+  ictx.fillRect(8, 8, 110, 112);
+  ictx.strokeStyle = '#08d9d6';
+  ictx.lineWidth = 4;
+  ictx.beginPath();
+  ictx.moveTo(24, 96);
+  ictx.bezierCurveTo(30, 30, 90, 90, 100, 25);
+  ictx.stroke();
+  ictx.fillStyle = '#f8fafc';
+  ictx.font = 'bold 20px sans-serif';
+  ictx.fillText('APEX OS', 130, 38);
+  ictx.fillStyle = '#94a3b8';
+  ictx.font = '14px sans-serif';
+  ictx.fillText('SPORT+ • 21°C', 130, 68);
+  ictx.fillStyle = '#22c55e';
+  ictx.fillRect(130, 86, 95, 16);
+
   const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.03), darkMat);
   bezel.position.set(0.42, 0.90, 0.56);
   bezel.rotation.y = Math.PI + 0.18;
   const centerScreen = new THREE.Mesh(
     new THREE.PlaneGeometry(0.29, 0.13),
-    new THREE.MeshBasicMaterial({ color: 0x0f172a })
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(infoCanvas) })
   );
   centerScreen.position.set(0.415, 0.90, 0.542);
   centerScreen.rotation.y = Math.PI + 0.18;
-  const navStripe = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.26, 0.02),
-    new THREE.MeshBasicMaterial({ color: accentCol })
-  );
-  navStripe.position.set(0.413, 0.94, 0.541);
-  navStripe.rotation.y = Math.PI + 0.18;
-  cockpitGroup.add(bezel, centerScreen, navStripe);
+  cockpitGroup.add(bezel, centerScreen);
 
-  // Rearview Mirror tucked neatly at the very top of the windshield
+  // Rearview Mirror with silver bezel tucked cleanly at top of windshield
   const mirrorMount = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.05, 0.03), darkMat);
   mirrorMount.position.set(0, 1.39, 0.34);
-  const innerMirror = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.045, 0.025), darkMat);
+  const mirrorBezel = new THREE.Mesh(new THREE.BoxGeometry(0.215, 0.052, 0.02), chromeMat);
+  mirrorBezel.position.set(0, 1.35, 0.325);
+  const innerMirror = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.042, 0.025), darkMat);
   innerMirror.position.set(0, 1.35, 0.32);
-  cockpitGroup.add(mirrorMount, innerMirror);
+  cockpitGroup.add(mirrorMount, mirrorBezel, innerMirror);
 
-  // Left & Right A-Pillars & Interior Door Trims
+  // Left & Right A-Pillars + Detailed Door Panels (Armrest, Handle, Window Switches & Speaker Grille)
   for (const sx of [-1, 1]) {
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.68, 0.08), dashMat);
     pillar.position.set(sx * (W * 0.38), 1.07, 0.44);
     pillar.rotation.x = 0.58;
     pillar.rotation.z = sx * 0.12;
-    const doorTrim = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.9), leatherMat);
-    doorTrim.position.set(sx * (W * 0.41), 0.66, 0.25);
-    cockpitGroup.add(pillar, doorTrim);
+    const doorTrim = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.30, 0.95), leatherMat);
+    doorTrim.position.set(sx * (W * 0.41), 0.64, 0.22);
+    const doorArmrest = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.045, 0.48), dashMat);
+    doorArmrest.position.set(sx * (W * 0.38), 0.64, 0.18);
+    const doorHandle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, 0.11), chromeMat);
+    doorHandle.position.set(sx * (W * 0.37), 0.72, 0.34);
+    const speaker = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 14), darkMat);
+    speaker.rotation.z = Math.PI / 2;
+    speaker.position.set(sx * (W * 0.368), 0.52, 0.44);
+    const speakerRing = new THREE.Mesh(new THREE.TorusGeometry(0.076, 0.008, 6, 16), chromeMat);
+    speakerRing.rotation.y = Math.PI / 2;
+    speakerRing.position.set(sx * (W * 0.367), 0.52, 0.44);
+    cockpitGroup.add(pillar, doorTrim, doorArmrest, doorHandle, speaker, speakerRing);
   }
 
-  // Sport Steering Wheel (lowered slightly so gauges above it are 100% unobstructed!)
+  // Sport Steering Wheel w/ Paddle Shifters & Steering Controls (gauges 100% clear above hub!)
   const cockpitWheel = new THREE.Group();
   cockpitWheel.position.set(0, 0.81, 0.34);
   cockpitWheel.rotation.x = -0.32;
@@ -887,6 +1059,13 @@ window.build3DCar = function (carDef, colorHex, skinId, visualMods = {}) {
   hub.rotation.x = Math.PI / 2;
   const hubBadge = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.042, 14), badgeMat);
   hubBadge.rotation.x = Math.PI / 2;
+  for (const sx of [-1, 1]) {
+    const btnPad = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.026, 0.026), darkMat);
+    btnPad.position.set(sx * 0.095, 0, 0.004);
+    const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.095, 0.01), sx > 0 ? chromeMat : badgeMat);
+    paddle.position.set(sx * 0.115, 0.03, -0.035);
+    cockpitWheel.add(btnPad, paddle);
+  }
 
   cockpitWheel.add(wheelRim, topMarker, spokeL, spokeR, spokeB, hub, hubBadge);
   cockpitGroup.add(cockpitWheel);
