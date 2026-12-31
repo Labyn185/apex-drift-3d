@@ -234,6 +234,7 @@
     up: false,
     down: false,
     brakeG: false,
+    softBrake: false,
     left: false,
     right: false,
     handbrake: false,
@@ -1094,10 +1095,12 @@
   // Keyboard listeners
   function handleKey(e, down) {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (down && (e.ctrlKey || e.metaKey || e.altKey)) return;
     const code = e.code;
     if (code === 'KeyW' || code === 'ArrowUp') keys.up = down;
     if (code === 'KeyS' || code === 'ArrowDown') keys.down = down;
     if (code === 'KeyG') keys.brakeG = down;
+    if (code === 'KeyR') keys.softBrake = down;
     if (code === 'KeyA' || code === 'ArrowLeft') keys.left = down;
     if (code === 'KeyD' || code === 'ArrowRight') keys.right = down;
     if (down && (code === 'Digit5' || code === 'Numpad5') && gameState === 'playing') {
@@ -1336,14 +1339,15 @@
     }
 
     const isBraking = keys.down || keys.brakeG;
+    const isSoftBraking = keys.softBrake && !isBraking;
 
     // Cancel cruise hold if braking, reversing, handbraking, or engine off
-    if (isBraking || keys.reverse || keys.handbrake || !player.engineOn || !keys.cruiseHold) {
+    if (isBraking || isSoftBraking || keys.reverse || keys.handbrake || !player.engineOn || !keys.cruiseHold) {
       player.cruiseOn = false;
     }
 
     // Acceleration / Hold-F Cruise Control / Braking
-    if (keys.cruiseHold && player.cruiseOn && player.engineOn && !isBraking && !keys.reverse) {
+    if (keys.cruiseHold && player.cruiseOn && player.engineOn && !isBraking && !isSoftBraking && !keys.reverse) {
       forwardVel = player.cruiseVel;
     } else if (player.engineOn && !keys.clutch && gear !== 'N') {
       const gearTop = Math.min(maxSpd, gearInfo.maxSpd * (1 + (t.engine - 1) * 0.06)) * nitroMult;
@@ -1351,7 +1355,7 @@
         if (keys.up) forwardVel -= accel * 0.9 * dt;
         if (forwardVel < -gearTop) forwardVel = -gearTop;
       } else {
-        if (keys.up && forwardVel < gearTop) {
+        if (keys.up && forwardVel < gearTop && !isSoftBraking) {
           forwardVel = Math.min(gearTop, forwardVel + accel * gearInfo.torque * nitroMult * dt);
         }
         if (forwardVel > gearTop) {
@@ -1365,6 +1369,9 @@
     if (isBraking) {
       if (forwardVel > 0.5) forwardVel = Math.max(0, forwardVel - accel * 2.4 * dt);
       else if (forwardVel < -0.5) forwardVel = Math.min(0, forwardVel + accel * 2.4 * dt);
+    } else if (isSoftBraking) {
+      if (forwardVel > 0.4) forwardVel = Math.max(0, forwardVel - accel * 0.78 * dt);
+      else if (forwardVel < -0.4) forwardVel = Math.min(0, forwardVel + accel * 0.78 * dt);
     } else if (!keys.up && !keys.reverse && !player.cruiseOn) {
       forwardVel *= Math.pow(0.65, dt);
     }
@@ -1701,7 +1708,7 @@
         ud.bodyGroup.rotation.x = 0;
       } else {
         const targetRoll = THREE.MathUtils.clamp(-lateralVel * 0.008 - player.steer * 0.04, -0.09, 0.09);
-        const accelInput = (keys.up && player.engineOn && !keys.clutch ? -0.035 : 0) + (isBraking ? 0.05 : 0);
+        const accelInput = (keys.up && player.engineOn && !keys.clutch && !isSoftBraking ? -0.035 : 0) + (isBraking ? 0.05 : (isSoftBraking ? 0.018 : 0));
         ud.bodyGroup.rotation.z += (targetRoll - ud.bodyGroup.rotation.z) * Math.min(1, 10 * dt);
         ud.bodyGroup.rotation.x += (accelInput - ud.bodyGroup.rotation.x) * Math.min(1, 10 * dt);
       }
@@ -1714,7 +1721,7 @@
       camera.updateProjectionMatrix();
     }
     ud.cockpitWheel.rotation.z = -player.steer * 1.2;
-    ud.tailMat.emissiveIntensity = (isBraking || keys.handbrake || driftingNow) ? 2.2 : (player.headlightsOn ? 0.65 : 0.15);
+    ud.tailMat.emissiveIntensity = (isBraking || keys.handbrake || driftingNow) ? 2.2 : (isSoftBraking ? 1.65 : (player.headlightsOn ? 0.65 : 0.15));
     if (ud.headMat) ud.headMat.emissiveIntensity = player.headlightsOn ? 1.9 : 0.05;
     if (ud.headLightSpot) ud.headLightSpot.intensity = player.headlightsOn ? 1.85 : 0;
 
@@ -2028,7 +2035,7 @@
     }
     pedalClutch.style.width = keys.clutch ? '100%' : '0%';
     pedalGas.style.width = keys.up ? '100%' : '0%';
-    pedalBrake.style.width = (keys.down || keys.brakeG) ? '100%' : '0%';
+    pedalBrake.style.width = (keys.down || keys.brakeG) ? '100%' : (keys.softBrake ? '45%' : '0%');
 
     const leftBlink = player.blinkLit && (player.turnSignal === 'left' || player.turnSignal === 'hazard');
     const rightBlink = player.blinkLit && (player.turnSignal === 'right' || player.turnSignal === 'hazard');
@@ -2300,7 +2307,7 @@
             score: totalScore,
             dirt: wear.dirt,
             scratch: wear.scratch,
-            braking: keys.down || keys.brakeG || keys.handbrake || player.isDrifting,
+            braking: keys.down || keys.brakeG || keys.softBrake || keys.handbrake || player.isDrifting,
             nitro: keys.nitro && player.nitro > 1 && keys.up,
             leftBlink,
             rightBlink
