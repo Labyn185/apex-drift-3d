@@ -1274,7 +1274,7 @@ window.build3DTrack = function (map, samples) {
     }
   }
 
-  // 3D Drive-In Car Wash Bay (🚿 АВТОМИЙКА 25 🪙) parked neatly off the road shoulder
+  // 3D Drive-In Car Wash Bay (🚿 АВТОМИЙКА 4 🪙) parked neatly off the road shoulder
   const washGroup = new THREE.Group();
   washGroup.position.set(washCenterX, 0, washCenterZ);
   washGroup.rotation.y = wAng;
@@ -1308,7 +1308,7 @@ window.build3DTrack = function (map, samples) {
   washRoof.position.set(0, 3.9, 0);
   const washSign = new THREE.Mesh(
     new THREE.BoxGeometry(5.3, 1.15, 0.25),
-    new THREE.MeshBasicMaterial({ map: createBillboardTexture('АВТОМИЙКА', '25 🪙 • ЧИСТО!', '#0c4a6e', '#38bdf8') })
+    new THREE.MeshBasicMaterial({ map: createBillboardTexture('АВТОМИЙКА', '4 🪙 • ЧИСТО!', '#0c4a6e', '#38bdf8') })
   );
   washSign.position.set(0, 4.7, -2.55);
   washSign.rotation.y = Math.PI;
