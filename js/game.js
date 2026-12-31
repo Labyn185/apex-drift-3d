@@ -1334,6 +1334,7 @@
         const curKmh = Math.abs(forwardVel) * 3.6;
         if (keys.up && player.gearIdx >= 2 && player.gearIdx < 7 && curKmh > gearInfo.maxSpd * 3.4) {
           player.gearIdx++;
+          window.soundEngine.playShiftBlowOff();
         } else if (player.gearIdx > 2 && curKmh < GEAR_RATIOS[GEARS[player.gearIdx - 1]].maxSpd * 2.6) {
           player.gearIdx--;
         }
@@ -1505,6 +1506,7 @@
     if (player.wasAccelerating && !keys.up && player.engineOn && player.rpm > 4800) {
       player.backfireTimer = 0.14;
       window.soundEngine.playBackfirePop();
+      window.soundEngine.playShiftBlowOff();
     }
     player.wasAccelerating = keys.up && player.engineOn && !keys.clutch;
     if (player.backfireTimer > 0) player.backfireTimer -= dt;
@@ -1734,8 +1736,12 @@
     }
     ud.cockpitWheel.rotation.z = -player.steer * 1.2;
     ud.tailMat.emissiveIntensity = (isBraking || keys.handbrake || driftingNow) ? 2.2 : (isSoftBraking ? 1.65 : (player.headlightsOn ? 0.65 : 0.15));
-    if (ud.headMat) ud.headMat.emissiveIntensity = player.headlightsOn ? 1.9 : 0.05;
-    if (ud.headLightSpot) ud.headLightSpot.intensity = player.headlightsOn ? 1.85 : 0;
+    if (ud.brakeGlowLight) {
+      ud.brakeGlowLight.intensity = isBraking ? 2.4 : (isSoftBraking ? 1.3 : 0);
+    }
+    const isNightTrack = selectedMap.id === 'tokyo' || selectedMap.id === 'touge' || selectedMap.id === 'ebisu';
+    if (ud.headMat) ud.headMat.emissiveIntensity = player.headlightsOn ? 2.1 : 0.05;
+    if (ud.headLightSpot) ud.headLightSpot.intensity = player.headlightsOn ? (isNightTrack ? 3.0 : 1.85) : 0;
 
     // Brake disc thermal glow when braking at high speed
     const targetHeat = (isBraking && totalSpeed > 14) ? 1.8 : 0;
@@ -2017,14 +2023,25 @@
       camera.position.lerp(new THREE.Vector3(targetX, 46, targetZ + 4), Math.min(1, 8 * dt));
       camera.lookAt(player.x, 0, player.z);
     } else {
-      // 3rd-person dynamic chase camera
+      // Dynamic cinematic 3rd-person chase camera: slight speed lag & drift velocity look-ahead
+      const spd = Math.hypot(player.vx, player.vz);
+      const vxNorm = spd > 3 ? player.vx / spd : fx;
+      const vzNorm = spd > 3 ? player.vz / spd : fz;
+      const driftWeight = player.isDrifting ? 0.36 : 0.14;
+      const chaseDirX = fx * (1 - driftWeight) + vxNorm * driftWeight;
+      const chaseDirZ = fz * (1 - driftWeight) + vzNorm * driftWeight;
+      const dLen = Math.hypot(chaseDirX, chaseDirZ) || 1;
+      const cdx = chaseDirX / dLen;
+      const cdz = chaseDirZ / dLen;
+      const chaseDist = 9.0 + Math.min(1.6, spd * 0.025);
+
       const targetPos = new THREE.Vector3(
-        player.x - fx * 9.5,
-        3.8,
-        player.z - fz * 9.5
+        player.x - cdx * chaseDist,
+        3.55 + Math.min(0.45, spd * 0.008),
+        player.z - cdz * chaseDist
       );
-      camera.position.lerp(targetPos, Math.min(1, 7.5 * dt));
-      camera.lookAt(player.x + fx * 5, 1.0, player.z + fz * 5);
+      camera.position.lerp(targetPos, Math.min(1, 8.0 * dt));
+      camera.lookAt(player.x + cdx * 5.5, 1.05, player.z + cdz * 5.5);
     }
   }
 
