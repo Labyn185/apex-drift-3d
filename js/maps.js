@@ -219,10 +219,21 @@ function createAsphaltTexture(roadHex, lineHex) {
     ctx.fillRect(x, y, 1, 1);
   }
 
-  // Subtle tire-wear tracks in both lanes
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
-  ctx.fillRect(88, 0, 74, 512);
-  ctx.fillRect(350, 0, 74, 512);
+  // Subtle tire-wear tracks & asphalt micro-cracks
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  ctx.fillRect(82, 0, 82, 512);
+  ctx.fillRect(348, 0, 82, 512);
+
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.26)';
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 14; i++) {
+    const cx = Math.random() * 512;
+    const cy = Math.random() * 512;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + (Math.random() - 0.5) * 44, cy + 20 + Math.random() * 45);
+    ctx.stroke();
+  }
 
   // Painted outer solid shoulder lines
   ctx.fillStyle = 'rgba(248, 250, 252, 0.65)';
@@ -238,6 +249,28 @@ function createAsphaltTexture(roadHex, lineHex) {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 8;
+  return tex;
+}
+
+function createAsphaltRoughnessTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#e5e5e5';
+  ctx.fillRect(0, 0, 256, 256);
+  // Polished, smoother tire grooves catch subtle sky & headlight reflections
+  ctx.fillStyle = '#999999';
+  ctx.fillRect(40, 0, 42, 256);
+  ctx.fillRect(174, 0, 42, 256);
+  for (let i = 0; i < 4000; i++) {
+    const g = 140 + Math.floor(Math.random() * 100);
+    ctx.fillStyle = `rgb(${g},${g},${g})`;
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }
 
@@ -402,6 +435,35 @@ function createSkyDome(topHex, horizonHex, isDay) {
     ctx.lineTo(1024, 290);
     ctx.closePath();
     ctx.fill();
+  } else {
+    // Realistic night sky: stars, glowing full moon halo & wispy dark clouds
+    for (let s = 0; s < 240; s++) {
+      const sx = ((s * 173 + 29) % 1024);
+      const sy = ((s * 97 + 13) % 210);
+      const a = 0.25 + (s % 5) * 0.14;
+      ctx.fillStyle = `rgba(241, 245, 249, ${a})`;
+      ctx.fillRect(sx, sy, (s % 4 === 0 ? 2 : 1), (s % 4 === 0 ? 2 : 1));
+    }
+    const moonGrad = ctx.createRadialGradient(740, 175, 10, 740, 175, 95);
+    moonGrad.addColorStop(0, 'rgba(248, 250, 252, 0.95)');
+    moonGrad.addColorStop(0.18, 'rgba(226, 232, 240, 0.55)');
+    moonGrad.addColorStop(0.55, 'rgba(148, 163, 184, 0.14)');
+    moonGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = moonGrad;
+    ctx.fillRect(620, 70, 240, 210);
+
+    for (let i = 0; i < 28; i++) {
+      const cx = (i * 113) % 1024;
+      const cy = 185 + (i % 5) * 14;
+      const rx = 65 + (i % 4) * 32;
+      const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
+      cg.addColorStop(0, 'rgba(30, 41, 59, 0.45)');
+      cg.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, rx * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   const tex = new THREE.CanvasTexture(c);
@@ -754,9 +816,11 @@ window.build3DTrack = function (map, samples) {
   const roadMat = new THREE.MeshStandardMaterial({
     map: createAsphaltTexture(map.roadColor, map.id === 'tokyo' ? 'rgba(8,217,214,0.65)' : 'rgba(255,255,255,0.75)'),
     bumpMap: createAsphaltBumpTexture(),
-    bumpScale: 0.04,
-    roughness: map.id === 'ice' ? 0.22 : 0.85,
-    metalness: map.id === 'ice' ? 0.35 : 0.06,
+    bumpScale: 0.055,
+    roughnessMap: createAsphaltRoughnessTexture(),
+    roughness: map.id === 'ice' ? 0.30 : 0.80,
+    metalness: map.id === 'ice' ? 0.35 : 0.08,
+    envMapIntensity: 1.05,
     side: THREE.DoubleSide
   });
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
