@@ -289,6 +289,8 @@
   let washCooldown = 0;
   let wearSaveTimer = 0;
   let stallGraceTimer = 0;
+  let onlineSpawnGrace = 0;
+  let onlineHitCooldown = 0;
   let lapMaxIdx = 0;
   function showToast(msg, duration = 2.4, speakText = null) {
     hudAlertToast.textContent = msg;
@@ -731,6 +733,9 @@
         onlineQuickBar.classList.toggle('hidden', gameMode !== 'online');
         loadTrack(map);
         renderMaps();
+        if (window.multiplayer && window.multiplayer.role === 'host') {
+          window.multiplayer.broadcastMapSync(map.id);
+        }
       });
       mapListEl.appendChild(card);
     }
@@ -867,6 +872,8 @@
     for (const r of aiRivals) scene.add(r.mesh);
 
     if (window.multiplayer) window.multiplayer.setContext(map.id, gameMode);
+    for (const rc of remoteCars.values()) scene.remove(rc.mesh);
+    remoteCars.clear();
     resetPlayer();
   }
 
@@ -942,8 +949,11 @@
     }
 
     gameState = 'playing';
+    onlineSpawnGrace = 2.5;
+    onlineHitCooldown = 0;
     menuOverlay.classList.add('hidden');
     finishModal.classList.add('hidden');
+    controlsModal.classList.add('hidden');
     hud.classList.remove('hidden');
 
     if (!fromRemote && window.multiplayer && (window.multiplayer.role === 'host' || window.multiplayer.role === 'client')) {
@@ -1012,6 +1022,9 @@
     bankDriftPoints();
     gameState = 'menu';
     window.soundEngine.update(0, false, 0, false, false);
+    if (window.multiplayer) window.multiplayer.broadcastLeaveRace();
+    for (const rc of remoteCars.values()) scene.remove(rc.mesh);
+    remoteCars.clear();
     hud.classList.add('hidden');
     finishModal.classList.add('hidden');
     menuOverlay.classList.remove('hidden');
@@ -1026,7 +1039,7 @@
   document.getElementById('playAgainBtn').addEventListener('click', () => startRace(false));
   document.getElementById('backToGarageBtn').addEventListener('click', exitToMenu);
   document.getElementById('exitToMenuBtn').addEventListener('click', exitToMenu);
-  document.getElementById('restartBtn').addEventListener('click', () => startRace(false));
+  document.getElementById('restartBtn').addEventListener('click', () => startRace(gameMode === 'online'));
 
   function toggleControlsModal(force) {
     const isHidden = controlsModal.classList.contains('hidden');
@@ -1589,6 +1602,30 @@
       }
     }
 
+    // Collision with Online Remote Players (with 2.5s start-line grace)
+    if (onlineSpawnGrace > 0) onlineSpawnGrace -= dt;
+    if (onlineHitCooldown > 0) onlineHitCooldown -= dt;
+    if (onlineSpawnGrace <= 0) {
+      for (const rc of remoteCars.values()) {
+        const dx = player.x - rc.mesh.position.x;
+        const dz = player.z - rc.mesh.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 3.3 && d > 0.01) {
+          const push = (3.3 - d) * 0.6;
+          player.x += (dx / d) * push;
+          player.z += (dz / d) * push;
+          if (onlineHitCooldown <= 0 && totalSpeed > 4) {
+            onlineHitCooldown = 0.55;
+            wear.scratch = Math.min(1, wear.scratch + 0.05);
+            spawnSparks((player.x + rc.mesh.position.x) * 0.5, (player.z + rc.mesh.position.z) * 0.5, 8);
+            window.soundEngine.playCrashThud();
+          }
+          player.vx *= 0.62;
+          player.vz *= 0.62;
+        }
+      }
+    }
+
     // Collision with AI Traffic Cars (triggers police pursuit!)
     for (const r of aiRivals) {
       if (r.hitCooldown > 0) r.hitCooldown -= dt;
@@ -2032,8 +2069,11 @@
 
   function syncRemotePlayers(dt) {
     const now = Date.now();
+    let topNick = profile.nickname || 'APEX_UA';
+    let topScore = Math.floor(totalScore);
+
     for (const [id, rc] of remoteCars.entries()) {
-      if (now - rc.lastSeen > 8000) {
+      if (now - rc.lastSeen > 9500) {
         scene.remove(rc.mesh);
         remoteCars.delete(id);
         continue;
@@ -2044,6 +2084,24 @@
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
       rc.mesh.rotation.y += diff * Math.min(1, 12 * dt);
+
+      // Animate remote car wheel spin & front steering
+      const udR = rc.mesh.userData;
+      if (udR && udR.wheels) {
+        rc.wheelSpin = (rc.wheelSpin || 0) + (rc.spd || 0) * dt * 2.2;
+        for (const w of udR.wheels) {
+          w.tire.rotation.x = rc.wheelSpin;
+          if (w.front) w.pivot.rotation.y = (rc.steer || 0) * 0.45;
+        }
+      }
+      if ((rc.score || 0) > topScore) {
+        topScore = Math.floor(rc.score);
+        topNick = rc.nick || 'ДРУГ';
+      }
+    }
+
+    if (gameState === 'playing' && gameMode === 'online' && remoteCars.size > 0) {
+      hudBestMap.textContent = `🏆 Лідер: ${topNick} (${topScore.toLocaleString('uk-UA')})`;
     }
   }
 
@@ -2059,6 +2117,20 @@
     window.multiplayer.onPlayersChange = (list) => {
       onlinePlayersBox.innerHTML = `<span>👥 Учасники (${list.length}): <strong>${list.join(', ')}</strong></span>`;
       hudOnlineNum.textContent = String(list.length);
+    };
+    window.multiplayer.onRemoteLeave = (id) => {
+      const rc = remoteCars.get(id);
+      if (rc) {
+        scene.remove(rc.mesh);
+        remoteCars.delete(id);
+      }
+    };
+    window.multiplayer.onRemoteLeaveRace = (id) => {
+      const rc = remoteCars.get(id);
+      if (rc) {
+        scene.remove(rc.mesh);
+        remoteCars.delete(id);
+      }
     };
     window.multiplayer.onRemoteMapSync = (mapId) => {
       if (gameState !== 'menu') return;
@@ -2076,13 +2148,20 @@
         loadTrack(targetMap);
         renderMaps();
       }
-      if (rMode) gameMode = rMode;
+      if (rMode) {
+        gameMode = rMode;
+        document.querySelectorAll('.mode-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.mode === gameMode);
+        });
+        onlineQuickBar.classList.toggle('hidden', gameMode !== 'online');
+      }
       startRace(true);
     };
     window.multiplayer.onRemoteState = (id, pkt) => {
       if (pkt.mapId && pkt.mapId !== selectedMap.id) return;
       let rc = remoteCars.get(id);
-      const sigChanged = !rc || rc.carId !== pkt.carId || rc.color !== pkt.color || rc.skinId !== pkt.skinId || rc.nick !== pkt.nick;
+      const modsSig = JSON.stringify(pkt.mods || {});
+      const sigChanged = !rc || rc.carId !== pkt.carId || rc.color !== pkt.color || rc.skinId !== pkt.skinId || rc.nick !== pkt.nick || rc.modsSig !== modsSig;
       if (sigChanged) {
         if (rc) scene.remove(rc.mesh);
         const carDef = window.CARS.find((c) => c.id === pkt.carId) || window.CARS[0];
@@ -2103,6 +2182,11 @@
           carId: pkt.carId,
           color: pkt.color,
           skinId: pkt.skinId,
+          modsSig,
+          spd: 0,
+          steer: 0,
+          score: 0,
+          wheelSpin: 0,
           lastSeen: Date.now()
         };
         remoteCars.set(id, rc);
@@ -2110,7 +2194,11 @@
       rc.targetX = pkt.x;
       rc.targetZ = pkt.z;
       rc.targetAngle = pkt.angle;
+      rc.spd = pkt.spd || 0;
+      rc.steer = pkt.steer || 0;
+      rc.score = pkt.score || 0;
       rc.lastSeen = Date.now();
+      window.update3DCarWear(rc.mesh, pkt.dirt || 0, pkt.scratch || 0, selectedMap.id);
       const udR = rc.mesh.userData;
       if (udR && udR.tailMat) udR.tailMat.emissiveIntensity = pkt.braking ? 2.2 : 0.6;
       if (udR && udR.flames) udR.flames.forEach((fl) => { fl.visible = !!pkt.nitro; });
@@ -2191,6 +2279,7 @@
           netSendAccum = 0;
           const leftBlink = player.blinkLit && (player.turnSignal === 'left' || player.turnSignal === 'hazard');
           const rightBlink = player.blinkLit && (player.turnSignal === 'right' || player.turnSignal === 'hazard');
+          const wear = getCarWear(selectedCar.id);
           window.multiplayer.broadcastState({
             nick: profile.nickname || 'APEX_UA',
             mapId: selectedMap.id,
@@ -2201,6 +2290,11 @@
             x: player.x,
             z: player.z,
             angle: player.angle,
+            spd: Math.hypot(player.vx, player.vz),
+            steer: player.steer,
+            score: totalScore,
+            dirt: wear.dirt,
+            scratch: wear.scratch,
             braking: keys.down || keys.handbrake || player.isDrifting,
             nitro: keys.nitro && player.nitro > 1 && keys.up,
             leftBlink,
