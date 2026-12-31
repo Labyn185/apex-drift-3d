@@ -160,6 +160,13 @@
           }, viaBc);
         }
       } else if (pkt.type === 'start') {
+        if (this.role === 'host') {
+          for (const [pid, conn] of this.conns.entries()) {
+            if (pid !== senderId && conn.open) {
+              try { conn.send(pkt); } catch {}
+            }
+          }
+        }
         if (this.onRemoteStart) this.onRemoteStart(pkt.mapId, pkt.gameMode);
       } else if (pkt.type === 'state') {
         if (viaBc) this.hasBcPeer = true;
