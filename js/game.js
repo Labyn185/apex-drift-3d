@@ -133,6 +133,7 @@
   const friendNickInput = document.getElementById('friendNickInput');
   const hostOnlineBtn = document.getElementById('hostOnlineBtn');
   const joinOnlineBtn = document.getElementById('joinOnlineBtn');
+  const startOnlineRaceBtn = document.getElementById('startOnlineRaceBtn');
   const disconnectOnlineBtn = document.getElementById('disconnectOnlineBtn');
   const onlineStatusBadge = document.getElementById('onlineStatusBadge');
   const onlinePlayersBox = document.getElementById('onlinePlayersBox');
@@ -872,9 +873,10 @@
   function resetPlayer() {
     const p0 = trackSamples[0];
     const p1 = trackSamples[1];
-    player.x = p0.x;
-    player.z = p0.z;
     player.angle = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+    const latOffset = window.multiplayer && window.multiplayer.role === 'client' ? 3.8 : 0;
+    player.x = p0.x + Math.cos(player.angle) * latOffset;
+    player.z = p0.z - Math.sin(player.angle) * latOffset;
     player.vx = 0;
     player.vz = 0;
     player.steer = 0;
@@ -944,7 +946,7 @@
     finishModal.classList.add('hidden');
     hud.classList.remove('hidden');
 
-    if (!fromRemote && window.multiplayer && window.multiplayer.role === 'host') {
+    if (!fromRemote && window.multiplayer && (window.multiplayer.role === 'host' || window.multiplayer.role === 'client')) {
       window.multiplayer.broadcastStart(selectedMap.id, gameMode);
     }
     const onlineActive = window.multiplayer && (window.multiplayer.role === 'host' || window.multiplayer.role === 'client');
@@ -2051,6 +2053,7 @@
       onlineStatusBadge.style.color = isOnline ? '#4ade80' : '#08d9d6';
       const inRoom = window.multiplayer.role === 'host' || window.multiplayer.role === 'client';
       disconnectOnlineBtn.classList.toggle('hidden', !inRoom);
+      if (startOnlineRaceBtn) startOnlineRaceBtn.classList.toggle('hidden', !inRoom);
       hudOnlineCount.classList.toggle('hidden', !inRoom);
     };
     window.multiplayer.onPlayersChange = (list) => {
@@ -2255,6 +2258,17 @@
   quickFriendNick.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') triggerQuickJoin();
   });
+
+  if (startOnlineRaceBtn) {
+    startOnlineRaceBtn.addEventListener('click', () => {
+      gameMode = 'online';
+      document.querySelectorAll('.mode-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.mode === 'online');
+      });
+      onlineQuickBar.classList.remove('hidden');
+      startRace(false);
+    });
+  }
 
   disconnectOnlineBtn.addEventListener('click', () => {
     if (window.multiplayer) {
