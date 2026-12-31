@@ -14,28 +14,40 @@
   renderer.toneMappingExposure = 1.12;
   container.appendChild(renderer.domElement);
 
-  // Realistic Sky-to-Ground + Sun Lighting + HDR-style Car Paint Reflections
+  // Realistic Studio Softbox + Sky-to-Ground HDR Reflections for Car Paint
   const pmremGen = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x60a5fa);
+  envScene.background = new THREE.Color(0x475569);
   const envHorizon = new THREE.Mesh(
-    new THREE.CylinderGeometry(35, 35, 10, 24, 1, true),
+    new THREE.CylinderGeometry(36, 36, 12, 32, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xe0f2fe, side: THREE.BackSide })
   );
-  envHorizon.position.y = 3;
+  envHorizon.position.y = 4;
   const envFloor = new THREE.Mesh(
     new THREE.PlaneGeometry(80, 80),
-    new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: 0x0b0f19, side: THREE.DoubleSide })
   );
   envFloor.rotation.x = -Math.PI / 2;
   envFloor.position.y = -2;
   const envSun = new THREE.Mesh(
-    new THREE.SphereGeometry(4.0, 14, 14),
+    new THREE.SphereGeometry(4.5, 16, 16),
     new THREE.MeshBasicMaterial({ color: 0xffffff })
   );
   envSun.position.set(14, 18, 10);
+  // Overhead automotive studio softbox light strips for crisp paint & glass reflections
+  const stripMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  for (const [sx, sy, sz, rx, rz] of [
+    [0, 18, 0, Math.PI / 2, 0],
+    [-12, 12, 6, Math.PI / 2.6, 0.3],
+    [12, 12, -6, Math.PI / 2.6, -0.3]
+  ]) {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(24, 3.2), stripMat);
+    strip.position.set(sx, sy, sz);
+    strip.rotation.set(rx, 0, rz);
+    envScene.add(strip);
+  }
   envScene.add(envHorizon, envFloor, envSun);
-  scene.environment = pmremGen.fromScene(envScene, 0.035).texture;
+  scene.environment = pmremGen.fromScene(envScene, 0.03).texture;
   pmremGen.dispose();
 
   const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.82);
