@@ -719,21 +719,14 @@
         selectedMap = map;
         profile.selectedMapId = map.id;
         saveProfile();
-        if (map.id === 'city_highway' && gameMode !== 'rules') {
-          gameMode = 'rules';
-          document.querySelectorAll('.mode-btn').forEach((b) => {
-            b.classList.toggle('active', b.dataset.mode === 'rules');
-          });
-        } else if (map.id !== 'city_highway' && gameMode === 'rules') {
-          gameMode = 'drift';
-          document.querySelectorAll('.mode-btn').forEach((b) => {
-            b.classList.toggle('active', b.dataset.mode === 'drift');
-          });
+        if (map.id !== 'city_highway' && gameMode === 'rules') {
+          setGameMode('drift');
+        } else {
+          onlineQuickBar.classList.toggle('hidden', gameMode !== 'online');
         }
-        onlineQuickBar.classList.toggle('hidden', gameMode !== 'online');
         loadTrack(map);
         renderMaps();
-        if (window.multiplayer && window.multiplayer.role === 'host') {
+        if (gameMode === 'online' && window.multiplayer && window.multiplayer.role === 'host') {
           window.multiplayer.broadcastMapSync(map.id);
         }
       });
@@ -753,13 +746,18 @@
     });
   });
 
+  function setGameMode(mode) {
+    gameMode = mode;
+    document.querySelectorAll('.mode-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.mode === gameMode);
+    });
+    onlineQuickBar.classList.toggle('hidden', gameMode !== 'online');
+  }
+
   // Mode buttons
   document.querySelectorAll('.mode-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      gameMode = btn.dataset.mode;
-      onlineQuickBar.classList.toggle('hidden', gameMode !== 'online');
+      setGameMode(btn.dataset.mode);
       if (gameMode === 'rules') {
         const cityMap = window.MAPS.find((m) => m.id === 'city_highway');
         if (cityMap && selectedMap.id !== cityMap.id) {
@@ -881,7 +879,7 @@
     const p0 = trackSamples[0];
     const p1 = trackSamples[1];
     player.angle = Math.atan2(p1.x - p0.x, p1.z - p0.z);
-    const latOffset = window.multiplayer && window.multiplayer.role === 'client' ? 3.8 : 0;
+    const latOffset = (gameMode === 'online' && window.multiplayer && window.multiplayer.role === 'client') ? 3.8 : 0;
     player.x = p0.x + Math.cos(player.angle) * latOffset;
     player.z = p0.z - Math.sin(player.angle) * latOffset;
     player.vx = 0;
@@ -956,11 +954,18 @@
     controlsModal.classList.add('hidden');
     hud.classList.remove('hidden');
 
-    if (!fromRemote && window.multiplayer && (window.multiplayer.role === 'host' || window.multiplayer.role === 'client')) {
-      window.multiplayer.broadcastStart(selectedMap.id, gameMode);
+    if (gameMode !== 'online') {
+      // Keep solo modes completely isolated from online cars/broadcasts
+      for (const rc of remoteCars.values()) scene.remove(rc.mesh);
+      remoteCars.clear();
+      hudOnlineCount.classList.add('hidden');
+    } else {
+      if (!fromRemote && window.multiplayer && (window.multiplayer.role === 'host' || window.multiplayer.role === 'client')) {
+        window.multiplayer.broadcastStart(selectedMap.id, 'online');
+      }
+      const onlineActive = window.multiplayer && (window.multiplayer.role === 'host' || window.multiplayer.role === 'client');
+      hudOnlineCount.classList.toggle('hidden', !onlineActive);
     }
-    const onlineActive = window.multiplayer && (window.multiplayer.role === 'host' || window.multiplayer.role === 'client');
-    hudOnlineCount.classList.toggle('hidden', !onlineActive);
 
     hudBestMap.textContent = `Рекорд траси: ${(profile.records[selectedMap.id] || 0).toLocaleString('uk-UA')}`;
     hudModeLabel.textContent =
@@ -2142,22 +2147,18 @@
       }
     };
     window.multiplayer.onRemoteStart = (mapId, rMode) => {
+      if (gameState === 'playing' && gameMode !== 'online') return;
       const targetMap = window.MAPS.find((m) => m.id === mapId);
       if (targetMap && targetMap.id !== selectedMap.id) {
         selectedMap = targetMap;
         loadTrack(targetMap);
         renderMaps();
       }
-      if (rMode) {
-        gameMode = rMode;
-        document.querySelectorAll('.mode-btn').forEach((b) => {
-          b.classList.toggle('active', b.dataset.mode === gameMode);
-        });
-        onlineQuickBar.classList.toggle('hidden', gameMode !== 'online');
-      }
+      setGameMode('online');
       startRace(true);
     };
     window.multiplayer.onRemoteState = (id, pkt) => {
+      if (gameState === 'playing' && gameMode !== 'online') return;
       if (pkt.mapId && pkt.mapId !== selectedMap.id) return;
       let rc = remoteCars.get(id);
       const modsSig = JSON.stringify(pkt.mods || {});
@@ -2272,8 +2273,8 @@
       }
       updateHUD();
 
-      // Broadcast online multiplayer state (~22 Hz) when connected in a room
-      if (window.multiplayer && (window.multiplayer.role === 'host' || window.multiplayer.role === 'client')) {
+      // Broadcast online multiplayer state (~22 Hz) ONLY when playing in Online Race mode
+      if (gameMode === 'online' && window.multiplayer && (window.multiplayer.role === 'host' || window.multiplayer.role === 'client')) {
         netSendAccum += dt;
         if (netSendAccum >= 0.045) {
           netSendAccum = 0;
@@ -2328,6 +2329,7 @@
 
   hostOnlineBtn.addEventListener('click', () => {
     if (window.multiplayer) {
+      setGameMode('online');
       window.multiplayer.hostRoom(profile.nickname || 'APEX_UA');
     }
   });
@@ -2335,6 +2337,7 @@
   function triggerJoinByNick() {
     const fNick = friendNickInput.value.trim();
     if (!fNick || !window.multiplayer) return;
+    setGameMode('online');
     window.multiplayer.joinRoom(profile.nickname || 'APEX_UA', fNick);
   }
   joinOnlineBtn.addEventListener('click', triggerJoinByNick);
