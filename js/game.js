@@ -179,7 +179,7 @@
   if (!profile.carMileage) profile.carMileage = {};
   if (!profile.nickname) profile.nickname = 'APEX_UA';
 
-  const WASH_PRICE = 25;
+  const WASH_PRICE = 4;
   const POLISH_PRICE = 40;
 
   function getCarWear(carId) {
