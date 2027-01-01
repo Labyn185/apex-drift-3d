@@ -644,17 +644,39 @@ function getPaintedTreeTexture(kind) {
 const TREE_MAT_CACHE = {};
 let SHARED_TREE_GEO = null;
 let SHARED_CACTUS_GEO = null;
+function applySoftFoliageNormals(geo) {
+  const norm = geo.attributes.normal;
+  for (let i = 0; i < norm.count; i++) {
+    norm.setXYZ(i, 0, 0.94, 0.34);
+  }
+  norm.needsUpdate = true;
+}
 function createRealisticTree(x, z, scale, kind) {
   if (!TREE_MAT_CACHE[kind]) {
-    TREE_MAT_CACHE[kind] = new THREE.MeshStandardMaterial({
+    const tMat = new THREE.MeshStandardMaterial({
       map: getPaintedTreeTexture(kind),
-      alphaTest: 0.42,
+      alphaTest: 0.48,
       side: THREE.DoubleSide,
-      roughness: 0.88
+      roughness: 0.94,
+      metalness: 0.0
     });
+    // Prevent DoubleSide backface normal inversion (-Y) so tree crowns never split half-black at seams!
+    tMat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <normal_fragment_begin>',
+        'vec3 normal = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );\nvec3 geometryNormal = normal;'
+      );
+    };
+    TREE_MAT_CACHE[kind] = tMat;
   }
-  if (!SHARED_TREE_GEO) SHARED_TREE_GEO = new THREE.PlaneGeometry(7.2, 10.5);
-  if (!SHARED_CACTUS_GEO) SHARED_CACTUS_GEO = new THREE.PlaneGeometry(3.5, 5.5);
+  if (!SHARED_TREE_GEO) {
+    SHARED_TREE_GEO = new THREE.PlaneGeometry(7.2, 10.5);
+    applySoftFoliageNormals(SHARED_TREE_GEO);
+  }
+  if (!SHARED_CACTUS_GEO) {
+    SHARED_CACTUS_GEO = new THREE.PlaneGeometry(3.5, 5.5);
+    applySoftFoliageNormals(SHARED_CACTUS_GEO);
+  }
 
   const geo = kind === 'cactus' ? SHARED_CACTUS_GEO : SHARED_TREE_GEO;
   const h = (kind === 'cactus' ? 5.5 : 10.5) * scale;
@@ -827,6 +849,58 @@ function createSpeedSignTexture(limitText) {
   ctx.textBaseline = 'middle';
   ctx.fillText(limitText, 64, 68);
   return new THREE.CanvasTexture(c);
+}
+
+const GATE_TEX_CACHE = {};
+function createGateBannerTexture(accentHex) {
+  const key = String(accentHex);
+  if (GATE_TEX_CACHE[key]) return GATE_TEX_CACHE[key];
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const accent = '#' + new THREE.Color(accentHex).getHexString();
+  ctx.fillStyle = '#090d16';
+  ctx.fillRect(0, 0, 512, 128);
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 3; col++) {
+      ctx.fillStyle = (row + col) % 2 === 0 ? '#f8fafc' : '#1e293b';
+      ctx.fillRect(col * 28, row * 32, 28, 32);
+      ctx.fillRect(512 - (col + 1) * 28, row * 32, 28, 32);
+    }
+  }
+  ctx.fillStyle = accent;
+  ctx.fillRect(84, 0, 344, 12);
+  ctx.fillRect(84, 116, 344, 12);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 38px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('APEX DRIFT 3D', 256, 48);
+  ctx.fillStyle = accent;
+  ctx.font = 'bold 24px sans-serif';
+  ctx.fillText('>>> START / FINISH <<<', 256, 88);
+  const tex = new THREE.CanvasTexture(c);
+  GATE_TEX_CACHE[key] = tex;
+  return tex;
+}
+
+const POOL_TEX_CACHE = {};
+function getLightPoolTexture(colorHex) {
+  if (POOL_TEX_CACHE[colorHex]) return POOL_TEX_CACHE[colorHex];
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  g.addColorStop(0, colorHex);
+  g.addColorStop(0.45, colorHex.replace('1)', '0.28)'));
+  g.addColorStop(1, colorHex.replace('1)', '0)'));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  POOL_TEX_CACHE[colorHex] = tex;
+  return tex;
 }
 
 const SIGN_TEX_CACHE = {};
@@ -1013,20 +1087,39 @@ window.build3DTrack = function (map, samples) {
   gate.rotation.y = startAngle;
 
   const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.3 });
+  const gateTex = createGateBannerTexture(map.curbColor);
   const bannerMat = new THREE.MeshStandardMaterial({
-    color: map.curbColor,
-    emissive: new THREE.Color(map.curbColor),
-    emissiveIntensity: 0.6
+    map: gateTex,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: gateTex,
+    emissiveIntensity: 0.55,
+    roughness: 0.4
   });
 
   const pL = new THREE.Mesh(new THREE.BoxGeometry(1.2, 8, 1.2), pillarMat);
   pL.position.set(-halfW - 1, 4, 0);
   const pR = new THREE.Mesh(new THREE.BoxGeometry(1.2, 8, 1.2), pillarMat);
   pR.position.set(halfW + 1, 4, 0);
-  const topBar = new THREE.Mesh(new THREE.BoxGeometry(map.roadWidth + 3.4, 1.8, 1.2), bannerMat);
-  topBar.position.set(0, 7.5, 0);
+  const topBar = new THREE.Mesh(new THREE.BoxGeometry(map.roadWidth + 3.4, 2.1, 1.2), bannerMat);
+  topBar.position.set(0, 7.6, 0);
   gate.add(pL, pR, topBar);
   trackGroup.add(gate);
+
+  const warmPoolMat = new THREE.MeshBasicMaterial({
+    map: getLightPoolTexture('rgba(254, 240, 138, 1)'),
+    transparent: true,
+    opacity: 0.34,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const cyanPoolMat = new THREE.MeshBasicMaterial({
+    map: getLightPoolTexture('rgba(56, 189, 248, 1)'),
+    transparent: true,
+    opacity: 0.42,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const poolGeo = new THREE.PlaneGeometry(13, 13);
 
   // Dense, realistic Roadside Scenery & Small Details (140 segments around the track)
   const chevronMat = new THREE.MeshBasicMaterial({ map: createChevronTexture(), side: THREE.DoubleSide });
@@ -1276,7 +1369,10 @@ window.build3DTrack = function (map, samples) {
           pole.position.set(lx, 3.2, lz);
           const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.3), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
           lamp.position.set(lx, 6.3, lz);
-          trackGroup.add(pole, lamp);
+          const lPool = new THREE.Mesh(poolGeo, cyanPoolMat);
+          lPool.rotation.x = -Math.PI / 2;
+          lPool.position.set(lx, 0.04, lz);
+          trackGroup.add(pole, lamp, lPool);
         }
         if (propClear) {
           if (i % 3 === 1) {
@@ -1446,7 +1542,10 @@ window.build3DTrack = function (map, samples) {
           const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 0.4), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
           lamp.position.set(lx, 8.5, lz);
           lamp.rotation.y = Math.atan2(nx, nz);
-          trackGroup.add(pole, lamp);
+          const lPool = new THREE.Mesh(poolGeo, cyanPoolMat);
+          lPool.rotation.x = -Math.PI / 2;
+          lPool.position.set(lx, 0.04, lz);
+          trackGroup.add(pole, lamp, lPool);
         }
       }
     } else {
@@ -1493,7 +1592,10 @@ window.build3DTrack = function (map, samples) {
           const lampHead = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.85, 0.45), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
           lampHead.position.set(lx, 11.6, lz);
           lampHead.rotation.y = segAng + Math.PI / 2;
-          trackGroup.add(pole, lampHead);
+          const lPool = new THREE.Mesh(poolGeo, warmPoolMat);
+          lPool.rotation.x = -Math.PI / 2;
+          lPool.position.set(lx, 0.04, lz);
+          trackGroup.add(pole, lampHead, lPool);
         }
       }
     }
