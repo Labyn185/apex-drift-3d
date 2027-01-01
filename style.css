@@ -61,8 +61,16 @@ html, body {
   pointer-events: none;
 }
 
-.topbar, .menu-grid {
+.topbar, .panel {
   pointer-events: auto;
+}
+
+.menu-grid {
+  pointer-events: none;
+}
+
+.overlay.dragging-garage {
+  cursor: grabbing;
 }
 
 .topbar {
@@ -1117,6 +1125,18 @@ kbd {
   height: 100%;
   width: 0%;
   background: linear-gradient(90deg, #22c55e, #fbbf24 75%, #ef4444);
+  transition: filter 0.1s;
+}
+
+.rpm-fill.redline {
+  filter: brightness(1.35);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.85);
+}
+
+.gear-box.redline {
+  border-color: rgba(239, 68, 68, 0.85);
+  background: rgba(239, 68, 68, 0.22);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.35);
 }
 
 .rpm-text {
@@ -1307,6 +1327,49 @@ kbd {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
+  gap: 14px;
+}
+
+.minimap-card {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  border-color: rgba(8, 217, 214, 0.28);
+}
+
+#minimapCanvas {
+  display: block;
+  width: 140px;
+  height: 140px;
+  border-radius: 10px;
+  background: rgba(6, 10, 18, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.minimap-legend {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--cyan);
+}
+
+.online-leader {
+  padding: 6px 14px;
+  font-size: 0.76rem;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-color: rgba(8, 217, 214, 0.35);
+}
+
+.online-leader strong {
+  color: var(--cyan);
+  font-family: var(--font-display);
 }
 
 .telemetry-card {
@@ -1493,4 +1556,8 @@ kbd {
     grid-template-columns: 1fr;
   }
   .car-panel, .map-panel { grid-column: 1; }
+  #minimapCanvas {
+    width: 96px;
+    height: 96px;
+  }
 }
