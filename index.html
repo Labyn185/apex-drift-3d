@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><text y='52' font-size='52'>🏎️</text></svg>" />
   <link rel="stylesheet" href="style.css?v=47" />
+  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -37,6 +38,7 @@
           <span>💰</span>
           <strong id="menuCoins">500</strong>
         </div>
+        <button id="cgRewardMenuBtn" class="icon-btn reward-ad-btn" title="Переглянути рекламу на CrazyGames для бонусу">🎬 +100 💰</button>
         <button id="soundToggleMenu" class="icon-btn" title="Увімкнути/вимкнути звук">🔊 Звук: УВІМК</button>
         <div class="total-score-pill">
           <span>🏆 Рекорд:</span>
@@ -369,16 +371,18 @@
         <button id="finishWashBtn" type="button" class="care-btn wash">🚿 Помити авто • 4 💰</button>
       </div>
       <div class="modal-actions">
+        <button id="cgRewardFinishBtn" type="button" class="secondary-btn reward-ad-btn">🎬 +100 💰 (Реклама)</button>
         <button id="playAgainBtn" class="start-btn">ЩЕ РАЗ</button>
         <button id="backToGarageBtn" class="secondary-btn">В ГАРАЖ</button>
       </div>
     </div>
   </div>
 
-  <script src="js/cars.js?v=47"></script>
-  <script src="js/maps.js?v=47"></script>
-  <script src="js/audio.js?v=47"></script>
-  <script src="js/multiplayer.js?v=47"></script>
-  <script src="js/game.js?v=47"></script>
+  <script src="js/crazygames.js?v=48"></script>
+  <script src="js/cars.js?v=48"></script>
+  <script src="js/maps.js?v=48"></script>
+  <script src="js/audio.js?v=48"></script>
+  <script src="js/multiplayer.js?v=48"></script>
+  <script src="js/game.js?v=48"></script>
 </body>
 </html>

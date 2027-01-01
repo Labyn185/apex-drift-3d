@@ -1055,6 +1055,12 @@
     } else if (gameMode === 'online') {
       showToast(`🌐 Проходьте чекпойнти! Ваш нік: ${profile.nickname || 'APEX_UA'}`, 2.6);
     }
+    const touchEl = document.getElementById('touchControls');
+    if (touchEl) {
+      const isTouch = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+      touchEl.classList.toggle('hidden', !isTouch);
+    }
+    if (window.CG) window.CG.gameplayStart();
   }
 
   function finishRace() {
@@ -1098,6 +1104,10 @@
     renderSkins();
     renderTuning();
     renderCarCare();
+    if (window.CG) {
+      window.CG.gameplayStop();
+      if (isRecord || (gameMode === 'drift' && totalScore >= 35000)) window.CG.happytime();
+    }
   }
 
   function exitToMenu() {
@@ -1115,13 +1125,42 @@
     renderSkins();
     renderTuning();
     renderCarCare();
+    if (window.CG) window.CG.gameplayStop();
+  }
+
+  function grantRewardedCoins() {
+    if (!window.CG) return;
+    window.CG.requestRewarded(
+      () => {
+        profile.coins += 100;
+        saveProfile();
+        window.soundEngine.playBankChime();
+        renderSkins();
+        renderTuning();
+        renderCarCare();
+        showToast('🎬 Дякуємо! Нараховано +100 💰', 3.0);
+      },
+      () => {
+        showToast('🎬 Реклама доступна на CrazyGames (вимкніть AdBlock)', 2.8);
+      }
+    );
   }
 
   document.getElementById('startRaceBtn').addEventListener('click', () => startRace(false));
-  document.getElementById('playAgainBtn').addEventListener('click', () => startRace(false));
+  document.getElementById('playAgainBtn').addEventListener('click', () => {
+    if (window.CG) window.CG.requestMidgame(() => startRace(false));
+    else startRace(false);
+  });
   document.getElementById('backToGarageBtn').addEventListener('click', exitToMenu);
   document.getElementById('exitToMenuBtn').addEventListener('click', exitToMenu);
-  document.getElementById('restartBtn').addEventListener('click', () => startRace(gameMode === 'online'));
+  document.getElementById('restartBtn').addEventListener('click', () => {
+    if (window.CG) window.CG.requestMidgame(() => startRace(gameMode === 'online'));
+    else startRace(gameMode === 'online');
+  });
+  const cgRewardMenuBtn = document.getElementById('cgRewardMenuBtn');
+  if (cgRewardMenuBtn) cgRewardMenuBtn.addEventListener('click', grantRewardedCoins);
+  const cgRewardFinishBtn = document.getElementById('cgRewardFinishBtn');
+  if (cgRewardFinishBtn) cgRewardFinishBtn.addEventListener('click', grantRewardedCoins);
 
   function toggleControlsModal(force) {
     const isHidden = controlsModal.classList.contains('hidden');
@@ -1173,6 +1212,9 @@
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
     if (down && (e.ctrlKey || e.metaKey || e.altKey)) return;
     const code = e.code;
+    if (gameState === 'playing' && (code === 'ArrowUp' || code === 'ArrowDown' || code === 'ArrowLeft' || code === 'ArrowRight')) {
+      e.preventDefault();
+    }
     if (code === 'KeyW' || code === 'ArrowUp') keys.up = down;
     if (code === 'KeyS' || code === 'ArrowDown') keys.down = down;
     if (code === 'KeyG') keys.brakeG = down;
@@ -2539,8 +2581,26 @@
   }
 
   // Main 3D Loop
+  let adPaused = false;
+  let wasSoundBeforeAd = true;
+  window.onCrazyGamesAdState = (isAd) => {
+    adPaused = isAd;
+    resetKeys();
+    if (isAd) {
+      wasSoundBeforeAd = window.soundEngine.enabled;
+      window.soundEngine.setEnabled(false);
+    } else {
+      window.soundEngine.setEnabled(wasSoundBeforeAd);
+    }
+  };
+
   let lastTime = performance.now();
   function animate(now) {
+    if (adPaused) {
+      lastTime = now;
+      requestAnimationFrame(animate);
+      return;
+    }
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
 
