@@ -4,7 +4,7 @@
 
   // Three.js Scene, Camera, Renderer
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1200);
+  const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 2600);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -834,7 +834,7 @@
     clearEffects();
 
     scene.background = new THREE.Color(map.skyColor);
-    scene.fog = new THREE.FogExp2(map.fogColor, map.id === 'city_highway' ? 0.0014 : 0.0038);
+    scene.fog = new THREE.FogExp2(map.fogColor, map.id === 'city_highway' ? 0.00095 : (map.id === 'tokyo' ? 0.0024 : 0.0016));
 
     trackSamples = window.buildTrackSamples(map, 26);
     trackGroup = window.build3DTrack(map, trackSamples);
