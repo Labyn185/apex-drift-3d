@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=39" />
+  <link rel="stylesheet" href="style.css?v=45" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -207,6 +207,7 @@
           <span id="rulesLightStatus" class="light-pill green">🟢 ЗЕЛЕНИЙ</span>
           <span id="policeBadge" class="police-pill hidden">🚓 ПОГОНЯ!</span>
         </div>
+        <div id="onlineLeaderCard" class="hud-card online-leader hidden"></div>
         <div id="hudAlertToast" class="hud-toast hidden">Витисніть зчеплення [V] для перемикання!</div>
         <div id="driftBanner" class="drift-banner hidden">
           <div class="drift-status" id="driftStatusText">ДРІФТ!</div>
@@ -285,6 +286,15 @@
         </div>
       </div>
 
+      <!-- Live GPS Track Minimap -->
+      <div id="minimapCard" class="hud-card minimap-card">
+        <canvas id="minimapCanvas" width="144" height="144"></canvas>
+        <div class="minimap-legend">
+          <span>🚿 Мийка</span>
+          <span id="minimapLapBadge">КОЛО 1</span>
+        </div>
+      </div>
+
       <!-- Mobile / Touch controls -->
       <div id="touchControls" class="touch-controls hidden">
         <div class="touch-left">
@@ -324,7 +334,7 @@
         <div class="ctrl-row"><span><kbd>Shift</kbd></span><span>Нітро-прискорення</span></div>
         <div class="ctrl-row"><span><kbd>Z</kbd> / <kbd>M</kbd> / <kbd>B</kbd></span><span>Лівий поворотник / Правий поворотник / Аварійка</span></div>
         <div class="ctrl-row"><span><kbd>K</kbd> / <kbd>L</kbd></span><span>Звуковий сигнал (клаксон) / Фари</span></div>
-        <div class="ctrl-row"><span><kbd>C</kbd></span><span>Змінити камеру (3-тє лице / 1-ше лице / Зверху)</span></div>
+        <div class="ctrl-row"><span><kbd>C</kbd></span><span>Змінити камеру (3-тє лице / 1-ше лице / Капот / Зверху)</span></div>
         <div class="ctrl-row"><span><kbd>H</kbd></span><span>Відкрити / Закрити це меню кнопок</span></div>
       </div>
       <button id="closeControlsBtn" class="start-btn">ЗРОЗУМІЛО, ПОЇХАЛИ!</button>
@@ -362,10 +372,10 @@
     </div>
   </div>
 
-  <script src="js/cars.js?v=44"></script>
-  <script src="js/maps.js?v=44"></script>
-  <script src="js/audio.js?v=44"></script>
-  <script src="js/multiplayer.js?v=44"></script>
-  <script src="js/game.js?v=44"></script>
+  <script src="js/cars.js?v=45"></script>
+  <script src="js/maps.js?v=45"></script>
+  <script src="js/audio.js?v=45"></script>
+  <script src="js/multiplayer.js?v=45"></script>
+  <script src="js/game.js?v=45"></script>
 </body>
 </html>
