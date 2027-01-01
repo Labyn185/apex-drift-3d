@@ -102,8 +102,13 @@
 
   // Realistic Mechanics HUD elements
   const hudGear = document.getElementById('hudGear');
+  const gearBoxEl = hudGear ? hudGear.closest('.gear-box') : null;
   const hudRpmFill = document.getElementById('hudRpmFill');
   const hudRpmText = document.getElementById('hudRpmText');
+  const minimapCanvas = document.getElementById('minimapCanvas');
+  const minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
+  const minimapLapBadge = document.getElementById('minimapLapBadge');
+  const onlineLeaderCard = document.getElementById('onlineLeaderCard');
   const hudSteerText = document.getElementById('hudSteerText');
   const hudCruiseText = document.getElementById('hudCruiseText');
   const pedalClutch = document.getElementById('pedalClutch');
@@ -227,9 +232,17 @@
   const CAMERA_MODES = [
     { id: 'chase', label: '📷 3-тє лице' },
     { id: 'first', label: '🏎️ 1-ше лице' },
+    { id: 'hood', label: '🚘 Капот' },
     { id: 'top', label: '🛰️ Зверху' }
   ];
   let cameraModeIdx = 0;
+  let trackBounds = { minX: -220, maxX: 220, minZ: -220, maxZ: 220 };
+  let lapCount = 1;
+  let turnPeakSteer = 0;
+  let garageDragging = false;
+  let garageLastX = 0;
+  let garageManualTimer = 0;
+  let garageDist = 7.8;
 
   let trackGroup = null;
   let trackSamples = [];
@@ -839,6 +852,14 @@
     trackSamples = window.buildTrackSamples(map, 26);
     trackGroup = window.build3DTrack(map, trackSamples);
     scene.add(trackGroup);
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const s of trackSamples) {
+      if (s.x < minX) minX = s.x;
+      if (s.x > maxX) maxX = s.x;
+      if (s.z < minZ) minZ = s.z;
+      if (s.z > maxZ) maxZ = s.z;
+    }
+    trackBounds = { minX, maxX, minZ, maxZ };
 
     // Spawn AI cars: 6 rule-obeying traffic cars + 1 Police car on City+Highway
     if (map.id === 'city_highway') {
@@ -919,6 +940,10 @@
     timeRemaining = 120;
     freeTimeElapsed = 0;
     lapMaxIdx = 0;
+    lapCount = 1;
+    turnPeakSteer = 0;
+    if (minimapLapBadge) minimapLapBadge.textContent = 'КОЛО 1';
+    if (onlineLeaderCard) onlineLeaderCard.classList.add('hidden');
     fineCooldown = 0;
     offRoadCooldown = 0;
     scrapeCooldown = 0;
@@ -1101,6 +1126,7 @@
     player.turnSignal = player.turnSignal === sig ? 'none' : sig;
     player.blinkTimer = 0;
     player.blinkLit = player.turnSignal !== 'none';
+    turnPeakSteer = 0;
     if (player.blinkLit) window.soundEngine.playBlinkerClick(true);
   }
 
@@ -1389,7 +1415,7 @@
       forwardVel *= Math.pow(0.65, dt);
     }
 
-    // Turn Signal Blinker Timer & 3D Lamps
+    // Turn Signal Blinker Timer + realistic auto-cancel after completing a turn
     if (player.turnSignal !== 'none') {
       player.blinkTimer += dt;
       if (player.blinkTimer >= 0.42) {
@@ -1413,6 +1439,24 @@
     } else {
       player.steer *= Math.exp(-6.5 * dt);
       if (Math.abs(player.steer) < 0.01) player.steer = 0;
+    }
+
+    if (player.turnSignal === 'left') {
+      if (player.steer > 0.42) turnPeakSteer = Math.max(turnPeakSteer, player.steer);
+      else if (turnPeakSteer > 0.42 && Math.abs(player.steer) < 0.14) {
+        player.turnSignal = 'none';
+        player.blinkLit = false;
+        turnPeakSteer = 0;
+        window.soundEngine.playBlinkerClick(false);
+      }
+    } else if (player.turnSignal === 'right') {
+      if (player.steer < -0.42) turnPeakSteer = Math.max(turnPeakSteer, -player.steer);
+      else if (turnPeakSteer > 0.42 && Math.abs(player.steer) < 0.14) {
+        player.turnSignal = 'none';
+        player.blinkLit = false;
+        turnPeakSteer = 0;
+        window.soundEngine.playBlinkerClick(false);
+      }
     }
 
     const curSpd = Math.hypot(player.vx, player.vz);
@@ -1539,11 +1583,13 @@
     }
     if (lapMaxIdx > trackSamples.length * 0.72 && nearestSampleIdx < trackSamples.length * 0.08) {
       lapMaxIdx = 0;
+      lapCount++;
+      if (minimapLapBadge) minimapLapBadge.textContent = `КОЛО ${lapCount}`;
       profile.coins += 5;
       sessionCoins += 5;
       saveProfile();
       window.soundEngine.playBankChime();
-      showToast('🏁 Коло пройдено! Нагорода +5 🪙', 3.0, 'Вітаю! Коло пройдено, нараховано п’ять монет');
+      showToast(`🏁 Коло ${lapCount - 1} пройдено! Нагорода +5 🪙`, 3.0, 'Вітаю! Коло пройдено, нараховано п’ять монет');
     }
 
     if (gameMode === 'rules') {
@@ -1993,11 +2039,12 @@
         playerCarMesh.userData.exteriorCabin.visible = true;
         playerCarMesh.userData.cockpitGroup.visible = false;
       }
-      garageAngle += 0.45 * dt;
-      const cx = player.x + Math.sin(garageAngle) * 7.8;
-      const cz = player.z + Math.cos(garageAngle) * 7.8;
-      camera.position.set(cx, 2.8, cz);
-      camera.lookAt(player.x, 0.9, player.z);
+      if (garageManualTimer > 0) garageManualTimer -= dt;
+      else if (!garageDragging) garageAngle += 0.42 * dt;
+      const cx = player.x + Math.sin(garageAngle) * garageDist;
+      const cz = player.z + Math.cos(garageAngle) * garageDist;
+      camera.position.set(cx, 2.2 + (garageDist - 7.8) * 0.25, cz);
+      camera.lookAt(player.x, 0.88, player.z);
       return;
     }
 
@@ -2016,6 +2063,10 @@
       const eyeZ = player.z - fz * 0.08;
       camera.position.set(eyeX, 1.15, eyeZ);
       camera.lookAt(player.x + fx * 25, 0.92, player.z + fz * 25);
+    } else if (mode === 'hood') {
+      // Low wide-FOV hood camera right over the windshield cowl
+      camera.position.set(player.x + fx * 0.65, 1.04, player.z + fz * 0.65);
+      camera.lookAt(player.x + fx * 30, 0.88, player.z + fz * 30);
     } else if (mode === 'top') {
       // Overhead top-down view
       const targetX = player.x + player.vx * 0.15;
@@ -2052,10 +2103,13 @@
     hudNitroFill.style.width = `${player.nitro}%`;
     hudTotalScore.textContent = Math.floor(totalScore).toLocaleString('uk-UA');
 
-    // Realistic Mechanics HUD
+    // Realistic Mechanics HUD + Redline Shift Alert
     hudGear.textContent = keys.reverse ? 'R' : GEARS[player.gearIdx];
     hudRpmFill.style.width = `${Math.min(100, (player.rpm / 8000) * 100)}%`;
-    hudRpmText.textContent = `${Math.round(player.rpm)} ОБ/ХВ`;
+    const isRedline = player.engineOn && player.rpm >= 6400;
+    hudRpmFill.classList.toggle('redline', isRedline);
+    if (gearBoxEl) gearBoxEl.classList.toggle('redline', isRedline);
+    hudRpmText.textContent = isRedline ? `${Math.round(player.rpm)} • ПЕРЕМКНИ!` : `${Math.round(player.rpm)} ОБ/ХВ`;
     const steerDeg = Math.round(-player.steer * 35);
     hudSteerText.textContent = steerDeg === 0 ? 'КЕРМО: 0°' : (steerDeg < 0 ? `КЕРМО: ◀ ${Math.abs(steerDeg)}°` : `КЕРМО: ▶ ${steerDeg}°`);
     hudCruiseText.classList.toggle('hidden', !player.cruiseOn);
@@ -2106,6 +2160,126 @@
     } else {
       driftBanner.classList.add('hidden');
     }
+
+    drawMinimap();
+    if (onlineLeaderCard) {
+      if (gameMode === 'online' && remoteCars.size > 0) {
+        const board = [{ nick: profile.nickname || 'ВИ', score: Math.floor(totalScore), me: true }];
+        for (const rc of remoteCars.values()) {
+          board.push({ nick: rc.nick || 'ДРУГ', score: Math.floor(rc.score || 0), me: false });
+        }
+        board.sort((a, b) => b.score - a.score);
+        onlineLeaderCard.innerHTML = board
+          .slice(0, 4)
+          .map((p, idx) => `<span>${idx + 1}. <strong>${p.me ? p.nick + ' (ви)' : p.nick}</strong>: ${p.score.toLocaleString('uk-UA')}</span>`)
+          .join('');
+        onlineLeaderCard.classList.remove('hidden');
+      } else {
+        onlineLeaderCard.classList.add('hidden');
+      }
+    }
+  }
+
+  function drawMinimap() {
+    if (!minimapCtx || !trackSamples.length) return;
+    const w = minimapCanvas.width;
+    const h = minimapCanvas.height;
+    minimapCtx.clearRect(0, 0, w, h);
+
+    const spanX = Math.max(40, trackBounds.maxX - trackBounds.minX);
+    const spanZ = Math.max(40, trackBounds.maxZ - trackBounds.minZ);
+    const scale = (Math.min(w, h) - 22) / Math.max(spanX, spanZ);
+    const cx = (trackBounds.minX + trackBounds.maxX) * 0.5;
+    const cz = (trackBounds.minZ + trackBounds.maxZ) * 0.5;
+    const toMX = (wx) => w * 0.5 + (wx - cx) * scale;
+    const toMZ = (wz) => h * 0.5 + (wz - cz) * scale;
+
+    // Road outline
+    minimapCtx.beginPath();
+    for (let i = 0; i < trackSamples.length; i++) {
+      const mx = toMX(trackSamples[i].x);
+      const mz = toMZ(trackSamples[i].z);
+      if (i === 0) minimapCtx.moveTo(mx, mz);
+      else minimapCtx.lineTo(mx, mz);
+    }
+    minimapCtx.closePath();
+    minimapCtx.strokeStyle = 'rgba(148, 163, 184, 0.48)';
+    minimapCtx.lineWidth = 6;
+    minimapCtx.stroke();
+    minimapCtx.strokeStyle = 'rgba(241, 245, 249, 0.85)';
+    minimapCtx.lineWidth = 2;
+    minimapCtx.stroke();
+
+    // Start/Finish tick
+    const p0 = trackSamples[0];
+    minimapCtx.fillStyle = '#ffffff';
+    minimapCtx.fillRect(toMX(p0.x) - 3, toMZ(p0.z) - 3, 6, 6);
+
+    // Car Wash marker (cyan halo)
+    if (trackGroup && trackGroup.userData && trackGroup.userData.carWash) {
+      const cw = trackGroup.userData.carWash;
+      minimapCtx.beginPath();
+      minimapCtx.arc(toMX(cw.x), toMZ(cw.z), 4.5, 0, Math.PI * 2);
+      minimapCtx.fillStyle = '#08d9d6';
+      minimapCtx.fill();
+    }
+
+    // Live traffic light states on City+Highway
+    if (trackGroup && trackGroup.userData && trackGroup.userData.trafficLights) {
+      for (const tl of trackGroup.userData.trafficLights) {
+        minimapCtx.beginPath();
+        minimapCtx.arc(toMX(tl.x), toMZ(tl.z), 2.5, 0, Math.PI * 2);
+        minimapCtx.fillStyle = tl.state === 'red' ? '#ef4444' : (tl.state === 'yellow' ? '#facc15' : '#22c55e');
+        minimapCtx.fill();
+      }
+    }
+
+    // AI traffic dots
+    for (const r of aiRivals) {
+      minimapCtx.beginPath();
+      minimapCtx.arc(toMX(r.mesh.position.x), toMZ(r.mesh.position.z), 2.3, 0, Math.PI * 2);
+      minimapCtx.fillStyle = '#94a3b8';
+      minimapCtx.fill();
+    }
+
+    // Police Car marker (flashes red/blue when pursuing!)
+    if (policeCar) {
+      const flashRed = Math.floor(performance.now() / 180) % 2 === 0;
+      minimapCtx.beginPath();
+      minimapCtx.arc(toMX(policeCar.mesh.position.x), toMZ(policeCar.mesh.position.z), policeWanted ? 4.2 : 3.0, 0, Math.PI * 2);
+      minimapCtx.fillStyle = policeWanted ? (flashRed ? '#ef4444' : '#3b82f6') : '#38bdf8';
+      minimapCtx.fill();
+    }
+
+    // Remote Online Players
+    for (const rc of remoteCars.values()) {
+      minimapCtx.beginPath();
+      minimapCtx.arc(toMX(rc.mesh.position.x), toMZ(rc.mesh.position.z), 4.0, 0, Math.PI * 2);
+      minimapCtx.fillStyle = '#08d9d6';
+      minimapCtx.fill();
+      minimapCtx.strokeStyle = '#ffffff';
+      minimapCtx.lineWidth = 1;
+      minimapCtx.stroke();
+    }
+
+    // Player directional triangle arrow
+    const px = toMX(player.x);
+    const pz = toMZ(player.z);
+    minimapCtx.save();
+    minimapCtx.translate(px, pz);
+    minimapCtx.rotate(-player.angle + Math.PI);
+    minimapCtx.beginPath();
+    minimapCtx.moveTo(0, -6.5);
+    minimapCtx.lineTo(4.5, 4.5);
+    minimapCtx.lineTo(0, 2);
+    minimapCtx.lineTo(-4.5, 4.5);
+    minimapCtx.closePath();
+    minimapCtx.fillStyle = '#ff2e63';
+    minimapCtx.fill();
+    minimapCtx.strokeStyle = '#ffffff';
+    minimapCtx.lineWidth = 1.2;
+    minimapCtx.stroke();
+    minimapCtx.restore();
   }
 
   // Remote Online Players 3D Sync
@@ -2415,6 +2589,33 @@
     for (const rc of remoteCars.values()) scene.remove(rc.mesh);
     remoteCars.clear();
   });
+
+  // Interactive 360° Garage Drag & Zoom in Menu (works directly on center 3D viewport)
+  window.addEventListener('pointerdown', (e) => {
+    if (gameState !== 'menu') return;
+    if (e.target.closest('.panel') || e.target.closest('.topbar') || e.target.closest('.modal')) return;
+    garageDragging = true;
+    garageLastX = e.clientX;
+    menuOverlay.classList.add('dragging-garage');
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!garageDragging) return;
+    const dx = e.clientX - garageLastX;
+    garageLastX = e.clientX;
+    garageAngle -= dx * 0.008;
+    garageManualTimer = 3.2;
+  });
+  window.addEventListener('pointerup', () => {
+    if (!garageDragging) return;
+    garageDragging = false;
+    menuOverlay.classList.remove('dragging-garage');
+  });
+  window.addEventListener('wheel', (e) => {
+    if (gameState !== 'menu') return;
+    if (e.target.closest('.panel') || e.target.closest('.topbar') || e.target.closest('.modal')) return;
+    garageDist = THREE.MathUtils.clamp(garageDist + e.deltaY * 0.004, 5.2, 11.2);
+    garageManualTimer = 3.2;
+  }, { passive: true });
 
   // Init
   saveProfile();
