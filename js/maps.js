@@ -642,6 +642,38 @@ function getPaintedTreeTexture(kind) {
 }
 
 const TREE_MAT_CACHE = {};
+window.BLENDER_ENV_TEMPLATES = {};
+let _blenderEnvRequested = false;
+let _blenderEnvLoadedCount = 0;
+
+window.preloadBlenderEnv = function () {
+  const THREE = window.THREE;
+  if (!THREE || !THREE.GLTFLoader || _blenderEnvRequested) return;
+  _blenderEnvRequested = true;
+  const loader = new THREE.GLTFLoader();
+  const keys = ['pine', 'snow_pine', 'oak', 'sakura', 'cactus', 'rock'];
+  for (const key of keys) {
+    loader.load(
+      `assets/models/env_${key}.glb?v=47`,
+      (gltf) => {
+        gltf.scene.traverse((n) => {
+          if (n.isMesh) {
+            n.castShadow = true;
+            n.receiveShadow = true;
+          }
+        });
+        window.BLENDER_ENV_TEMPLATES[key] = gltf.scene;
+        _blenderEnvLoadedCount++;
+        if (typeof window.onBlenderModelReady === 'function') {
+          window.onBlenderModelReady('env', key, _blenderEnvLoadedCount >= keys.length);
+        }
+      },
+      undefined,
+      () => {}
+    );
+  }
+};
+
 let SHARED_TREE_GEO = null;
 let SHARED_CACTUS_GEO = null;
 function applySoftFoliageNormals(geo) {
@@ -652,6 +684,15 @@ function applySoftFoliageNormals(geo) {
   norm.needsUpdate = true;
 }
 function createRealisticTree(x, z, scale, kind) {
+  const tpl = window.BLENDER_ENV_TEMPLATES[kind];
+  if (tpl) {
+    const obj = tpl.clone(true);
+    const mult = kind === 'cactus' ? 1.15 : 1.12;
+    obj.scale.setScalar(scale * mult);
+    obj.position.set(x, 0, z);
+    obj.rotation.y = (x * 0.17 + z * 0.23);
+    return obj;
+  }
   if (!TREE_MAT_CACHE[kind]) {
     const tMat = new THREE.MeshStandardMaterial({
       map: getPaintedTreeTexture(kind),
@@ -694,6 +735,28 @@ function createRealisticTree(x, z, scale, kind) {
   grp.position.set(x, 0, z);
   grp.rotation.y = (x + z) * 0.13;
   return grp;
+}
+
+function createRealisticRock(x, z, scale, mat) {
+  const tpl = window.BLENDER_ENV_TEMPLATES.rock;
+  if (tpl) {
+    const obj = tpl.clone(true);
+    obj.traverse((n) => {
+      if (n.isMesh) {
+        n.material = mat;
+        n.castShadow = true;
+        n.receiveShadow = true;
+      }
+    });
+    obj.scale.set(scale * 1.1, scale * 0.85, scale);
+    obj.position.set(x, 0.2, z);
+    obj.rotation.y = (x + z) * 0.37;
+    return obj;
+  }
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(scale, 0), mat);
+  rock.scale.set(1.3, 0.7, 1.2);
+  rock.position.set(x, 0.5, z);
+  return rock;
 }
 
 const MTN_TEX_CACHE = {};
@@ -1254,16 +1317,26 @@ window.build3DTrack = function (map, samples) {
           roofTrim.position.set(px, h + 0.35, pz);
           trackGroup.add(bldg, roofTrim);
         } else if (propClear) {
-          // City park trees + wooden park bench on sidewalk
+          // City park trees + detailed park bench with dark iron legs & backrest
           trackGroup.add(createRealisticTree(px, pz, 0.85, i % 4 === 0 ? 'sakura' : 'oak'));
-          if (i % 5 === 1) {
-            const bx = s.x + nx * side * (halfW + 3.2);
-            const bz = s.z + nz * side * (halfW + 3.2);
+          if (i % 6 === 2) {
+            const bx = s.x + nx * side * (halfW + 3.4);
+            const bz = s.z + nz * side * (halfW + 3.4);
             if (isClearOfTrack(bx, bz, halfW + 1.5)) {
-              const bench = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, 0.65), woodMat);
-              bench.position.set(bx, 0.25, bz);
-              bench.rotation.y = segAng;
-              trackGroup.add(bench);
+              const benchGrp = new THREE.Group();
+              const seat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.10, 0.56), woodMat);
+              seat.position.y = 0.44;
+              const back = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.42, 0.09), woodMat);
+              back.position.set(0, 0.72, -0.24);
+              back.rotation.x = -0.15;
+              const legL = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.44, 0.50), pillarMat);
+              legL.position.set(-0.76, 0.22, 0);
+              const legR = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.44, 0.50), pillarMat);
+              legR.position.set(0.76, 0.22, 0);
+              benchGrp.add(seat, back, legL, legR);
+              benchGrp.position.set(bx, 0, bz);
+              benchGrp.rotation.y = Math.atan2(nx * -side, nz * -side);
+              trackGroup.add(benchGrp);
             }
           }
         }
@@ -1740,19 +1813,13 @@ window.build3DTrack = function (map, samples) {
         cry.position.set(vx, 1.5, vz);
         trackGroup.add(cry);
       } else if (vi % 5 === 0) {
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.8 + (vi % 3) * 0.7, 0), rockMat);
-        rock.scale.set(1.3, 0.7, 1.1);
-        rock.position.set(vx, 0.5, vz);
-        trackGroup.add(rock);
+        trackGroup.add(createRealisticRock(vx, vz, 1.4 + (vi % 3) * 0.5, rockMat));
       } else {
         trackGroup.add(createRealisticTree(vx, vz, 0.9 + (vi % 4) * 0.24, 'snow_pine'));
       }
     } else if (map.propType === 'touge') {
       if (vi % 6 === 0) {
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(2.0 + (vi % 3), 0), rockMat);
-        rock.scale.set(1.3, 0.7, 1.2);
-        rock.position.set(vx, 0.6, vz);
-        trackGroup.add(rock);
+        trackGroup.add(createRealisticRock(vx, vz, 1.6 + (vi % 3) * 0.5, rockMat));
       } else if (vi % 5 === 2) {
         const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3 + (vi % 2) * 0.4, 0), shrubMat);
         bush.position.set(vx, 0.6, vz);
@@ -1942,8 +2009,72 @@ window.build3DTrack = function (map, samples) {
     }
   }
 
+  // Mode-Exclusive 3D Objects:
+  // 1) 8 Neon Drift Clipping Zones (visible ONLY in 'drift' battle mode)
+  const driftZonesGroup = new THREE.Group();
+  const driftZones = [];
+  const driftFracs = [0.09, 0.21, 0.34, 0.46, 0.59, 0.71, 0.83, 0.94];
+  for (let di = 0; di < driftFracs.length; di++) {
+    const idx = Math.floor(n * driftFracs[di]) % n;
+    const s = samples[idx];
+    const next = samples[(idx + 1) % n];
+    const ang = Math.atan2(next.x - s.x, next.z - s.z);
+    const zGrp = new THREE.Group();
+    zGrp.position.set(s.x, 0, s.z);
+    zGrp.rotation.y = ang;
+
+    const padMat = new THREE.MeshBasicMaterial({ color: 0xff2e63, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+    const pylonMat = new THREE.MeshBasicMaterial({ color: 0xff2e63 });
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(map.roadWidth * 0.82, 10.5), padMat);
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.y = 0.045;
+    const pL = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 4.2, 8), pylonMat);
+    pL.position.set(-halfW + 0.6, 2.1, 0);
+    const pR = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 4.2, 8), pylonMat);
+    pR.position.set(halfW - 0.6, 2.1, 0);
+    zGrp.add(pad, pL, pR);
+    driftZonesGroup.add(zGrp);
+    driftZones.push({ x: s.x, z: s.z, cleared: false, padMat, pylonMat, cooldown: 0 });
+  }
+  driftZonesGroup.visible = false;
+  trackGroup.add(driftZonesGroup);
+
+  // 2) 6 Online Race Checkpoints (visible ONLY in 'online' multiplayer sprint mode)
+  const checkpointsGroup = new THREE.Group();
+  const checkpoints = [];
+  const cpFracs = [0.16, 0.33, 0.50, 0.66, 0.83, 0.98];
+  for (let ci = 0; ci < cpFracs.length; ci++) {
+    const idx = Math.floor(n * cpFracs[ci]) % n;
+    const s = samples[idx];
+    const next = samples[(idx + 1) % n];
+    const ang = Math.atan2(next.x - s.x, next.z - s.z);
+    const cpGrp = new THREE.Group();
+    cpGrp.position.set(s.x, 0, s.z);
+    cpGrp.rotation.y = ang;
+
+    const beamMat = new THREE.MeshBasicMaterial({ color: ci === 0 ? 0xfacc15 : 0x08d9d6, transparent: true, opacity: 0.72 });
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(map.roadWidth * 0.9, 2.2), beamMat);
+    strip.rotation.x = -Math.PI / 2;
+    strip.position.y = 0.05;
+    const archTop = new THREE.Mesh(new THREE.BoxGeometry(map.roadWidth + 1.2, 0.75, 0.75), beamMat);
+    archTop.position.y = 6.2;
+    const postL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 6.2, 0.45), beamMat);
+    postL.position.set(-halfW - 0.3, 3.1, 0);
+    const postR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 6.2, 0.45), beamMat);
+    postR.position.set(halfW + 0.3, 3.1, 0);
+    cpGrp.add(strip, archTop, postL, postR);
+    checkpointsGroup.add(cpGrp);
+    checkpoints.push({ x: s.x, z: s.z, idx: ci, beamMat, strip });
+  }
+  checkpointsGroup.visible = false;
+  trackGroup.add(checkpointsGroup);
+
   trackGroup.userData.trafficLights = trafficLights;
   trackGroup.userData.pedestrians = pedestrians;
+  trackGroup.userData.driftZonesGroup = driftZonesGroup;
+  trackGroup.userData.driftZones = driftZones;
+  trackGroup.userData.checkpointsGroup = checkpointsGroup;
+  trackGroup.userData.checkpoints = checkpoints;
   trackGroup.userData.carWash = {
     x: washCenterX,
     z: washCenterZ,

@@ -7,8 +7,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=45" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><text y='52' font-size='52'>🏎️</text></svg>" />
+  <link rel="stylesheet" href="style.css?v=47" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
@@ -32,7 +34,7 @@
         </div>
         <button id="controlsBtnMenu" class="icon-btn">❓ Керування (H)</button>
         <div class="coins-pill" title="Ваші монети за дріфт">
-          <span>🪙</span>
+          <span>💰</span>
           <strong id="menuCoins">500</strong>
         </div>
         <button id="soundToggleMenu" class="icon-btn" title="Увімкнути/вимкнути звук">🔊 Звук: УВІМК</button>
@@ -85,8 +87,8 @@
                 <div class="care-km"><span>🛣️ Пробіг</span><strong id="careMileageText">0.0 км</strong></div>
               </div>
               <div class="care-actions">
-                <button id="washCarBtn" type="button" class="care-btn wash">🚿 Помити • 4 🪙</button>
-                <button id="polishCarBtn" type="button" class="care-btn polish">🛠️ Полірувати • 40 🪙</button>
+                <button id="washCarBtn" type="button" class="care-btn wash">🚿 Помити • 4 💰</button>
+                <button id="polishCarBtn" type="button" class="care-btn polish">🛠️ Полірувати • 40 💰</button>
               </div>
             </div>
           </div>
@@ -144,23 +146,23 @@
         <div class="mode-selector">
           <label class="mode-btn" data-mode="drift">
             <input type="radio" name="gameMode" value="drift" />
-            <span class="mode-title">🔥 Дріфт (2:00)</span>
-            <span class="mode-desc">Очки + монети 🪙</span>
+            <span class="mode-title">🔥 Дріфт-Батл (2:00)</span>
+            <span class="mode-desc">8 неон-зон + Медалі • x1.5 💰</span>
           </label>
           <label class="mode-btn" data-mode="free">
             <input type="radio" name="gameMode" value="free" />
-            <span class="mode-title">♾️ Вільний Дріфт</span>
-            <span class="mode-desc">Без ліміту часу</span>
+            <span class="mode-title">♾️ Вільна Їзда</span>
+            <span class="mode-desc">Без штрафів • 3× Нітро • Чіл</span>
           </label>
           <label class="mode-btn active" data-mode="rules">
             <input type="radio" name="gameMode" value="rules" checked />
             <span class="mode-title">🚦 Місто + Траса</span>
-            <span class="mode-desc">ПДР + інструктор</span>
+            <span class="mode-desc">Поліція • Світлофори • ПДР</span>
           </label>
           <label class="mode-btn" data-mode="online">
             <input type="radio" name="gameMode" value="online" />
             <span class="mode-title">🌐 Онлайн-Гонка</span>
-            <span class="mode-desc">По ніку з друзями</span>
+            <span class="mode-desc">Чекпойнти + Топ по ніку</span>
           </label>
         </div>
 
@@ -195,7 +197,7 @@
   <div id="hud" class="hud hidden">
     <div class="hud-top">
       <div class="hud-card score-card">
-        <div class="hud-label">ОЧКИ • 🪙 <span id="hudCoins">0</span> <span id="hudOnlineCount" class="hidden">• 🌐 <strong id="hudOnlineNum">1</strong></span></div>
+        <div class="hud-label">ОЧКИ • 💰 <span id="hudCoins">0</span> <span id="hudOnlineCount" class="hidden">• 🌐 <strong id="hudOnlineNum">1</strong></span></div>
         <div id="hudTotalScore" class="hud-value">0</div>
         <div id="hudBestMap" class="hud-sub">Рекорд траси: 0</div>
       </div>
@@ -207,6 +209,7 @@
           <span id="rulesLightStatus" class="light-pill green">🟢 ЗЕЛЕНИЙ</span>
           <span id="policeBadge" class="police-pill hidden">🚓 ПОГОНЯ!</span>
         </div>
+        <div id="modeGoalBanner" class="hud-card mode-goal-pill hidden"></div>
         <div id="onlineLeaderCard" class="hud-card online-leader hidden"></div>
         <div id="hudAlertToast" class="hud-toast hidden">Витисніть зчеплення [V] для перемикання!</div>
         <div id="driftBanner" class="drift-banner hidden">
@@ -353,7 +356,7 @@
         </div>
         <div class="f-stat">
           <span>Нагорода монет</span>
-          <strong id="finalCoinsEarned" class="coin-text">+0 🪙</strong>
+          <strong id="finalCoinsEarned" class="coin-text">+0 💰</strong>
         </div>
         <div class="f-stat">
           <span>Макс. кут дріфту</span>
@@ -363,7 +366,7 @@
       <div id="newRecordBanner" class="new-record hidden">🏆 НОВИЙ РЕКОРД ТРАСИ!</div>
       <div id="finishWearRow" class="finish-wear hidden">
         <span id="finishWearSummary">🧼 Бруд: 0% • 🩹 Подряпини: 0%</span>
-        <button id="finishWashBtn" type="button" class="care-btn wash">🚿 Помити авто • 4 🪙</button>
+        <button id="finishWashBtn" type="button" class="care-btn wash">🚿 Помити авто • 4 💰</button>
       </div>
       <div class="modal-actions">
         <button id="playAgainBtn" class="start-btn">ЩЕ РАЗ</button>
@@ -372,10 +375,10 @@
     </div>
   </div>
 
-  <script src="js/cars.js?v=45"></script>
-  <script src="js/maps.js?v=45"></script>
-  <script src="js/audio.js?v=45"></script>
-  <script src="js/multiplayer.js?v=45"></script>
-  <script src="js/game.js?v=45"></script>
+  <script src="js/cars.js?v=47"></script>
+  <script src="js/maps.js?v=47"></script>
+  <script src="js/audio.js?v=47"></script>
+  <script src="js/multiplayer.js?v=47"></script>
+  <script src="js/game.js?v=47"></script>
 </body>
 </html>

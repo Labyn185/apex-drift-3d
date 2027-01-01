@@ -109,6 +109,7 @@
   const minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
   const minimapLapBadge = document.getElementById('minimapLapBadge');
   const onlineLeaderCard = document.getElementById('onlineLeaderCard');
+  const modeGoalBanner = document.getElementById('modeGoalBanner');
   const hudSteerText = document.getElementById('hudSteerText');
   const hudCruiseText = document.getElementById('hudCruiseText');
   const pedalClutch = document.getElementById('pedalClutch');
@@ -238,6 +239,8 @@
   let cameraModeIdx = 0;
   let trackBounds = { minX: -220, maxX: 220, minZ: -220, maxZ: 220 };
   let lapCount = 1;
+  let onlineNextCp = 0;
+  let driftZonesCleared = 0;
   let turnPeakSteer = 0;
   let garageDragging = false;
   let garageLastX = 0;
@@ -425,8 +428,8 @@
     const isScratched = scratchPct >= 2;
     washCarBtn.disabled = !isDirty || profile.coins < WASH_PRICE;
     polishCarBtn.disabled = !isScratched || profile.coins < POLISH_PRICE;
-    washCarBtn.textContent = isDirty ? `🚿 Помити • ${WASH_PRICE} 🪙` : '✓ Авто чисте';
-    polishCarBtn.textContent = isScratched ? `🛠️ Полірувати • ${POLISH_PRICE} 🪙` : '✓ Без подряпин';
+    washCarBtn.textContent = isDirty ? `🚿 Помити • ${WASH_PRICE} 💰` : '✓ Авто чисте';
+    polishCarBtn.textContent = isScratched ? `🛠️ Полірувати • ${POLISH_PRICE} 💰` : '✓ Без подряпин';
   }
 
   function spawnWashFoamSpray() {
@@ -461,7 +464,7 @@
     renderSkins();
     renderTuning();
     if (fromTrack) {
-      showToast(`🚿 Авто вимито до блиску! -${WASH_PRICE} 🪙`, 2.8, 'Автомобіль помито, гарної дороги');
+      showToast(`🚿 Авто вимито до блиску! -${WASH_PRICE} 💰`, 2.8, 'Автомобіль помито, гарної дороги');
     }
     return true;
   }
@@ -572,7 +575,7 @@
         btnHtml = `<button class="shop-btn equip">Одягти</button>`;
       } else {
         const canAfford = profile.coins >= skin.price;
-        btnHtml = `<button class="shop-btn" ${canAfford ? '' : 'disabled'}>${skin.price} 🪙</button>`;
+        btnHtml = `<button class="shop-btn" ${canAfford ? '' : 'disabled'}>${skin.price} 💰</button>`;
       }
 
       item.innerHTML = `
@@ -619,7 +622,7 @@
         <p>Змиває бруд і пил та повертає заводський блиск кузова</p>
       </div>
       <button class="shop-btn ${dPct < 2 ? 'active-badge' : ''}" ${dPct < 2 || profile.coins < WASH_PRICE ? 'disabled' : ''}>
-        ${dPct < 2 ? 'Чисте ✓' : `${WASH_PRICE} 🪙`}
+        ${dPct < 2 ? 'Чисте ✓' : `${WASH_PRICE} 💰`}
       </button>
     `;
     washItem.querySelector('button').addEventListener('click', () => washCurrentCar(false));
@@ -633,7 +636,7 @@
         <p>Прибирає подряпини після зіткнень та притирань об відбійник</p>
       </div>
       <button class="shop-btn ${sPct < 2 ? 'active-badge' : ''}" ${sPct < 2 || profile.coins < POLISH_PRICE ? 'disabled' : ''}>
-        ${sPct < 2 ? 'Ціле ✓' : `${POLISH_PRICE} 🪙`}
+        ${sPct < 2 ? 'Ціле ✓' : `${POLISH_PRICE} 💰`}
       </button>
     `;
     polishItem.querySelector('button').addEventListener('click', polishCurrentCar);
@@ -656,7 +659,7 @@
           <p>${upg.desc}</p>
         </div>
         <button class="shop-btn ${isMax ? 'active-badge' : ''}" ${isMax || !canAfford ? 'disabled' : ''}>
-          ${isMax ? 'МАКС' : `Прокачати ${nextPrice} 🪙`}
+          ${isMax ? 'МАКС' : `Прокачати ${nextPrice} 💰`}
         </button>
       `;
 
@@ -690,7 +693,7 @@
         btnHtml = `<button class="shop-btn equip">${equipped ? 'Зняти' : 'Встановити'}</button>`;
       } else {
         const canAfford = profile.coins >= mod.price;
-        btnHtml = `<button class="shop-btn" ${canAfford ? '' : 'disabled'}>${mod.price} 🪙</button>`;
+        btnHtml = `<button class="shop-btn" ${canAfford ? '' : 'disabled'}>${mod.price} 💰</button>`;
       }
 
       item.innerHTML = `
@@ -861,7 +864,7 @@
     }
     trackBounds = { minX, maxX, minZ, maxZ };
 
-    // Spawn AI cars: 6 rule-obeying traffic cars + 1 Police car on City+Highway
+    // Spawn AI cars tailored per mode (calm traffic on city, fast drift rivals on drift, none on solo chill)
     if (map.id === 'city_highway') {
       const colors = ['#94a3b8', '#dc2626', '#f8fafc', '#1d4ed8', '#f59e0b', '#22c55e'];
       const offsets = [-4.2, 4.2, -4.5, 4.5, -4.0, 4.0];
@@ -907,7 +910,19 @@
     if (window.multiplayer) window.multiplayer.setContext(map.id, gameMode);
     for (const rc of remoteCars.values()) scene.remove(rc.mesh);
     remoteCars.clear();
+    applyModeVisibilityToTrack();
     resetPlayer();
+  }
+
+  function applyModeVisibilityToTrack() {
+    if (!trackGroup || !trackGroup.userData) return;
+    const udT = trackGroup.userData;
+    if (udT.driftZonesGroup) udT.driftZonesGroup.visible = gameMode === 'drift';
+    if (udT.checkpointsGroup) udT.checkpointsGroup.visible = gameMode === 'online';
+    if (policeCar && policeCar.mesh) policeCar.mesh.visible = gameMode === 'rules';
+    aiRivals.forEach((r) => {
+      if (r.mesh) r.mesh.visible = gameMode !== 'drift';
+    });
   }
 
   function resetPlayer() {
@@ -941,7 +956,24 @@
     freeTimeElapsed = 0;
     lapMaxIdx = 0;
     lapCount = 1;
+    onlineNextCp = 0;
+    driftZonesCleared = 0;
     turnPeakSteer = 0;
+    if (trackGroup && trackGroup.userData && trackGroup.userData.driftZones) {
+      for (const dz of trackGroup.userData.driftZones) {
+        dz.cleared = false;
+        dz.cooldown = 0;
+        dz.padMat.color.setHex(0xff2e63);
+        dz.pylonMat.color.setHex(0xff2e63);
+      }
+    }
+    if (trackGroup && trackGroup.userData && trackGroup.userData.checkpoints) {
+      for (let i = 0; i < trackGroup.userData.checkpoints.length; i++) {
+        const cp = trackGroup.userData.checkpoints[i];
+        cp.beamMat.color.setHex(i === 0 ? 0xfacc15 : 0x08d9d6);
+        cp.beamMat.opacity = i === 0 ? 0.88 : 0.35;
+      }
+    }
     if (minimapLapBadge) minimapLapBadge.textContent = 'КОЛО 1';
     if (onlineLeaderCard) onlineLeaderCard.classList.add('hidden');
     fineCooldown = 0;
@@ -1009,14 +1041,19 @@
     hudBestMap.textContent = `Рекорд траси: ${(profile.records[selectedMap.id] || 0).toLocaleString('uk-UA')}`;
     hudModeLabel.textContent =
       gameMode === 'drift'
-        ? 'ЧАС'
-        : (gameMode === 'rules' ? 'ПДР: МІСТО + ТРАСА' : (gameMode === 'online' ? '🌐 ОНЛАЙН-ГОНКА' : 'ВІЛЬНИЙ ЗАЇЗД'));
+        ? '🔥 ДРІФТ-БАТЛ'
+        : (gameMode === 'rules' ? '🚦 ПДР: МІСТО + ТРАСА' : (gameMode === 'online' ? '🌐 ОНЛАЙН-ГОНКА' : '♾️ ВІЛЬНА ЇЗДА'));
     rulesBanner.classList.toggle('hidden', gameMode !== 'rules');
+    applyModeVisibilityToTrack();
     cameraToggleHud.textContent = CAMERA_MODES[cameraModeIdx].label;
     if (gameMode === 'rules') {
       showToast('Заведіть двигун [I], дотримуйтесь ПДР!', 3.0, 'Заведіть двигун і дотримуйтесь правил дорожнього руху');
+    } else if (gameMode === 'drift') {
+      showToast('🔥 Проходьте неон-зони у заносі для x2 бонусу!', 3.0);
+    } else if (gameMode === 'free') {
+      showToast('♾️ Вільна їзда: 3× Нітро, жодних штрафів!', 2.6);
     } else if (gameMode === 'online') {
-      showToast(`🌐 Онлайн по ніку: ${profile.nickname || 'APEX_UA'}`, 2.6);
+      showToast(`🌐 Проходьте чекпойнти! Ваш нік: ${profile.nickname || 'APEX_UA'}`, 2.6);
     }
   }
 
@@ -1031,13 +1068,14 @@
       profile.records[selectedMap.id] = Math.floor(totalScore);
     }
 
-    const bonusCoins = Math.floor(totalScore / 150) + (isRecord ? 50 : 0);
+    const modeBonus = gameMode === 'drift' ? 1.5 : 1.0;
+    const bonusCoins = Math.round((Math.floor(totalScore / 150) + (isRecord ? 50 : 0)) * modeBonus);
     sessionCoins += bonusCoins;
     profile.coins += bonusCoins;
     saveProfile();
 
     finalScoreEl.textContent = Math.floor(totalScore).toLocaleString('uk-UA');
-    finalCoinsEarnedEl.textContent = `+${sessionCoins} 🪙`;
+    finalCoinsEarnedEl.textContent = `+${sessionCoins} 💰`;
     finalMaxAngleEl.textContent = `${Math.round(maxDriftAngle)}°`;
     newRecordBanner.classList.toggle('hidden', !isRecord);
 
@@ -1313,10 +1351,11 @@
     let lateralVel = player.vx * rx + player.vz * rz;
 
     const isNitro = keys.nitro && player.nitro > 1 && keys.up && player.engineOn && !keys.clutch && GEARS[player.gearIdx] !== 'N';
+    const freeModeNitroBoost = gameMode === 'free' ? 3.5 : 1.0;
     if (isNitro) {
-      player.nitro = Math.max(0, player.nitro - 26 * dt);
+      player.nitro = Math.max(0, player.nitro - (gameMode === 'free' ? 12 : 26) * dt);
     } else {
-      player.nitro = Math.min(100, player.nitro + (player.isDrifting ? 15 : 5) * nitroRegen * dt);
+      player.nitro = Math.min(100, player.nitro + (player.isDrifting ? 15 : 5) * nitroRegen * freeModeNitroBoost * dt);
     }
 
     if (transmissionMode === 'auto') {
@@ -1562,7 +1601,7 @@
       if (wear.dirt < 0.04) {
         showToast('🚿 Ваше авто вже чисте!', 2.0);
       } else if (profile.coins < WASH_PRICE) {
-        showToast(`🚿 Автомийка коштує ${WASH_PRICE} 🪙 — замало монет!`, 2.4);
+        showToast(`🚿 Автомийка коштує ${WASH_PRICE} 💰 — замало монет!`, 2.4);
       } else {
         washCurrentCar(true);
       }
@@ -1589,7 +1628,7 @@
       sessionCoins += 5;
       saveProfile();
       window.soundEngine.playBankChime();
-      showToast(`🏁 Коло ${lapCount - 1} пройдено! Нагорода +5 🪙`, 3.0, 'Вітаю! Коло пройдено, нараховано п’ять монет');
+      showToast(`🏁 Коло ${lapCount - 1} пройдено! Нагорода +5 💰`, 3.0, 'Вітаю! Коло пройдено, нараховано п’ять монет');
     }
 
     if (gameMode === 'rules') {
@@ -1668,7 +1707,7 @@
             policeBadge.classList.add('hidden');
             profile.coins = Math.max(0, profile.coins - 5);
             saveProfile();
-            showToast('🚓 Поліція вас наздогнала! Штраф -5 🪙', 3.2, 'Поліція вас зупинила. Штраф п’ять монет');
+            showToast('🚓 Поліція вас наздогнала! Штраф -5 💰', 3.2, 'Поліція вас зупинила. Штраф п’ять монет');
           } else if (policeChaseTimer <= 0) {
             policeWanted = false;
             policeBadge.classList.add('hidden');
@@ -1702,8 +1741,48 @@
       }
     }
 
-    // Collision with AI Traffic Cars (triggers police pursuit!)
+    // Mode-Specific Interactive Track Elements (Drift Clipping Zones vs Online Checkpoints!)
+    if (gameMode === 'drift' && trackGroup && trackGroup.userData && trackGroup.userData.driftZones) {
+      for (const dz of trackGroup.userData.driftZones) {
+        if (dz.cooldown > 0) dz.cooldown -= dt;
+        const dd = Math.hypot(player.x - dz.x, player.z - dz.z);
+        if (dd < 11.5 && dz.cooldown <= 0 && (player.isDrifting || slipDeg > 8) && speedKmhNow > 25) {
+          dz.cooldown = 7.0;
+          if (!dz.cleared) {
+            dz.cleared = true;
+            driftZonesCleared++;
+            dz.padMat.color.setHex(0x22c55e);
+            dz.pylonMat.color.setHex(0x22c55e);
+          }
+          const zBonus = 500 * Math.max(1, driftMultiplier);
+          currentDriftPoints += zBonus;
+          driftMultiplier = Math.min(10, driftMultiplier + 0.5);
+          player.nitro = Math.min(100, player.nitro + 25);
+          window.soundEngine.playBankChime();
+          showToast(`⚡ ДРІФТ-ЗОНА +${Math.round(zBonus)}! (+25% НІТРО)`, 1.8);
+        }
+      }
+    }
+
+    if (gameMode === 'online' && trackGroup && trackGroup.userData && trackGroup.userData.checkpoints) {
+      const cps = trackGroup.userData.checkpoints;
+      const activeCp = cps[onlineNextCp % cps.length];
+      if (activeCp && Math.hypot(player.x - activeCp.x, player.z - activeCp.z) < 13.5) {
+        activeCp.beamMat.color.setHex(0x22c55e);
+        activeCp.beamMat.opacity = 0.25;
+        onlineNextCp = (onlineNextCp + 1) % cps.length;
+        const nextCpObj = cps[onlineNextCp];
+        nextCpObj.beamMat.color.setHex(0xfacc15);
+        nextCpObj.beamMat.opacity = 0.90;
+        totalScore += 450;
+        window.soundEngine.playBankChime();
+        showToast(`🚩 Чекпойнт ${activeCp.idx + 1}/${cps.length}! +450 очок`, 1.6);
+      }
+    }
+
+    // Collision with AI Traffic Cars (only when visible, triggers police in rules mode!)
     for (const r of aiRivals) {
+      if (r.mesh && !r.mesh.visible) continue;
       if (r.hitCooldown > 0) r.hitCooldown -= dt;
       const dx = player.x - r.mesh.position.x;
       const dz = player.z - r.mesh.position.z;
@@ -2162,6 +2241,23 @@
     }
 
     drawMinimap();
+    if (modeGoalBanner) {
+      if (gameMode === 'drift') {
+        const sNow = Math.floor(totalScore + currentDriftPoints * driftMultiplier);
+        const medal = sNow >= 35000 ? '🥇 ЗОЛОТО' : (sNow >= 15000 ? '🥈 СРІБЛО' : (sNow >= 5000 ? '🥉 БРОНЗА' : '🎯 Ціль: 5 000'));
+        modeGoalBanner.innerHTML = `<span>⚡ Зони: <strong>${driftZonesCleared}/8</strong></span><span class="medal-prog">${medal}</span><span>💰 ×1.5</span>`;
+        modeGoalBanner.classList.remove('hidden');
+      } else if (gameMode === 'free') {
+        modeGoalBanner.innerHTML = `<span>♾️ ВІЛЬНИЙ КРУЇЗ</span><span class="medal-prog">⚡ 3× НІТРО • БЕЗ ШТРАФІВ</span>`;
+        modeGoalBanner.classList.remove('hidden');
+      } else if (gameMode === 'online') {
+        const cpTot = trackGroup && trackGroup.userData && trackGroup.userData.checkpoints ? trackGroup.userData.checkpoints.length : 6;
+        modeGoalBanner.innerHTML = `<span>🚩 Чекпойнт: <strong>${onlineNextCp + 1}/${cpTot}</strong></span><span class="medal-prog">🏁 Коло ${lapCount}</span>`;
+        modeGoalBanner.classList.remove('hidden');
+      } else {
+        modeGoalBanner.classList.add('hidden');
+      }
+    }
     if (onlineLeaderCard) {
       if (gameMode === 'online' && remoteCars.size > 0) {
         const board = [{ nick: profile.nickname || 'ВИ', score: Math.floor(totalScore), me: true }];
@@ -2242,8 +2338,28 @@
       minimapCtx.fill();
     }
 
+    // Mode overlays on Minimap: Drift Zones or Active Online Checkpoint
+    if (gameMode === 'drift' && trackGroup && trackGroup.userData && trackGroup.userData.driftZones) {
+      for (const dz of trackGroup.userData.driftZones) {
+        minimapCtx.beginPath();
+        minimapCtx.arc(toMX(dz.x), toMZ(dz.z), 3.4, 0, Math.PI * 2);
+        minimapCtx.fillStyle = dz.cleared ? '#22c55e' : '#ff2e63';
+        minimapCtx.fill();
+      }
+    }
+    if (gameMode === 'online' && trackGroup && trackGroup.userData && trackGroup.userData.checkpoints) {
+      const cp = trackGroup.userData.checkpoints[onlineNextCp % trackGroup.userData.checkpoints.length];
+      if (cp) {
+        minimapCtx.beginPath();
+        minimapCtx.arc(toMX(cp.x), toMZ(cp.z), 5.2, 0, Math.PI * 2);
+        minimapCtx.strokeStyle = '#facc15';
+        minimapCtx.lineWidth = 2.0;
+        minimapCtx.stroke();
+      }
+    }
+
     // Police Car marker (flashes red/blue when pursuing!)
-    if (policeCar) {
+    if (policeCar && gameMode === 'rules') {
       const flashRed = Math.floor(performance.now() / 180) % 2 === 0;
       minimapCtx.beginPath();
       minimapCtx.arc(toMX(policeCar.mesh.position.x), toMZ(policeCar.mesh.position.z), policeWanted ? 4.2 : 3.0, 0, Math.PI * 2);
@@ -2617,6 +2733,36 @@
     garageManualTimer = 3.2;
   }, { passive: true });
 
+  // Preload sculpted Blender 5.3.1 GLB Cars & Scenery Props and hot-swap seamlessly as soon as ready!
+  let envSwapTimer = null;
+  window.onBlenderModelReady = (kind, id, allEnvDone) => {
+    if (kind === 'car') {
+      if (id === selectedCar.id) {
+        const keepMode = gameState;
+        const px = player.x, pz = player.z, pang = player.angle;
+        rebuildPlayerCarMesh();
+        if (keepMode === 'playing' && playerCarMesh) {
+          player.x = px;
+          player.z = pz;
+          player.angle = pang;
+          playerCarMesh.position.set(px, 0, pz);
+          playerCarMesh.rotation.y = pang;
+        }
+      }
+      if (id === window.CARS[0].id && policeCar && policeCar.mesh && !policeCar.mesh.userData.isBlender) {
+        scene.remove(policeCar.mesh);
+        policeCar.mesh = window.build3DCar(window.CARS[0], '#111827', 'stock', { isPolice: true });
+        scene.add(policeCar.mesh);
+        applyModeVisibilityToTrack();
+      }
+    } else if (kind === 'env' && gameState === 'menu') {
+      if (envSwapTimer) clearTimeout(envSwapTimer);
+      envSwapTimer = setTimeout(() => {
+        if (gameState === 'menu') loadTrack(selectedMap);
+      }, allEnvDone ? 50 : 280);
+    }
+  };
+
   // Init
   saveProfile();
   renderCars();
@@ -2627,6 +2773,8 @@
   loadTrack(selectedMap);
   rebuildPlayerCarMesh();
   updateSoundButtons();
+  if (window.preloadBlenderCars) window.preloadBlenderCars(selectedCar.id);
+  if (window.preloadBlenderEnv) window.preloadBlenderEnv();
   if (window.multiplayer) window.multiplayer.publishNick(profile.nickname || 'APEX_UA');
   requestAnimationFrame(animate);
 })();
