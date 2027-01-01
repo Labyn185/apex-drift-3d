@@ -387,89 +387,169 @@ function createBuildingTexture(styleIdx) {
   return tex;
 }
 
-function createSkyDome(topHex, horizonHex, isDay) {
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 512;
-  const ctx = c.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0, topHex);
-  grad.addColorStop(0.42, horizonHex);
-  grad.addColorStop(0.55, isDay ? '#e0f2fe' : horizonHex);
-  grad.addColorStop(1, horizonHex);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 1024, 512);
+function createSkyDome(topHex, horizonHex, isDay, mapId) {
+  const grp = new THREE.Group();
+  const topCol = new THREE.Color(topHex);
+  const horCol = new THREE.Color(horizonHex);
+  const isSunset = mapId === 'canyon';
+  const isIce = mapId === 'ice';
+  const sunDir = isDay || isIce
+    ? new THREE.Vector3(0.45, 0.25, -0.86).normalize()
+    : (isSunset
+      ? new THREE.Vector3(-0.55, 0.16, -0.82).normalize()
+      : new THREE.Vector3(0.52, 0.30, -0.80).normalize());
 
-  if (isDay) {
-    // Soft sun halo & disc visible above horizon in driving camera FOV (cy ~ 185-235)
-    const sunGrad = ctx.createRadialGradient(260, 200, 8, 260, 200, 150);
-    sunGrad.addColorStop(0, 'rgba(255, 253, 240, 1.0)');
-    sunGrad.addColorStop(0.14, 'rgba(254, 249, 195, 0.75)');
-    sunGrad.addColorStop(0.45, 'rgba(254, 240, 138, 0.18)');
-    sunGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = sunGrad;
-    ctx.fillRect(0, 0, 1024, 512);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uTop: { value: topCol },
+      uHor: { value: horCol },
+      uSunDir: { value: sunDir },
+      uIsDay: { value: isDay ? 1.0 : 0.0 },
+      uIsSunset: { value: isSunset ? 1.0 : 0.0 },
+      uIsIce: { value: isIce ? 1.0 : 0.0 }
+    },
+    vertexShader: `
+      varying vec3 vWorldDir;
+      void main() {
+        vWorldDir = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTop;
+      uniform vec3 uHor;
+      uniform vec3 uSunDir;
+      uniform float uIsDay;
+      uniform float uIsSunset;
+      uniform float uIsIce;
+      varying vec3 vWorldDir;
 
-    // Painterly soft clouds positioned in the visible mid-low sky band (cy 175-242)
-    for (let i = 0; i < 46; i++) {
-      const cx = (i * 97) % 1024;
-      const cy = 175 + (i % 6) * 12;
-      const rx = 55 + (i % 4) * 28;
-      const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
-      cg.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
-      cg.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = cg;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, rx * 0.24, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
 
-    // Subtle misty distant horizon ridge silhouette
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
-    ctx.beginPath();
-    ctx.moveTo(0, 275);
-    for (let x = 0; x <= 1024; x += 32) {
-      const h = 258 - Math.abs(Math.sin(x * 0.012)) * 16 - Math.cos(x * 0.03) * 8;
-      ctx.lineTo(x, h);
-    }
-    ctx.lineTo(1024, 290);
-    ctx.closePath();
-    ctx.fill();
-  } else {
-    // Realistic night sky: stars, glowing full moon halo & wispy dark clouds
-    for (let s = 0; s < 240; s++) {
-      const sx = ((s * 173 + 29) % 1024);
-      const sy = ((s * 97 + 13) % 210);
-      const a = 0.25 + (s % 5) * 0.14;
-      ctx.fillStyle = `rgba(241, 245, 249, ${a})`;
-      ctx.fillRect(sx, sy, (s % 4 === 0 ? 2 : 1), (s % 4 === 0 ? 2 : 1));
-    }
-    const moonGrad = ctx.createRadialGradient(740, 175, 10, 740, 175, 95);
-    moonGrad.addColorStop(0, 'rgba(248, 250, 252, 0.95)');
-    moonGrad.addColorStop(0.18, 'rgba(226, 232, 240, 0.55)');
-    moonGrad.addColorStop(0.55, 'rgba(148, 163, 184, 0.14)');
-    moonGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
-    ctx.fillStyle = moonGrad;
-    ctx.fillRect(620, 70, 240, 210);
+      float noise2(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
 
-    for (let i = 0; i < 28; i++) {
-      const cx = (i * 113) % 1024;
-      const cy = 185 + (i % 5) * 14;
-      const rx = 65 + (i % 4) * 32;
-      const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
-      cg.addColorStop(0, 'rgba(30, 41, 59, 0.45)');
-      cg.addColorStop(1, 'rgba(15, 23, 42, 0)');
-      ctx.fillStyle = cg;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, rx * 0.22, 0, 0, Math.PI * 2);
-      ctx.fill();
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+        for (int i = 0; i < 4; i++) {
+          v += a * noise2(p);
+          p = rot * p * 2.04 + vec2(13.1, 7.7);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        vec3 d = normalize(vWorldDir);
+        float h = clamp(d.y, 0.0, 1.0);
+
+        // Smooth atmospheric gradient completely continuous around 360 degrees (zero UV wrap seams!)
+        vec3 col = mix(uHor, uTop, pow(h, 0.56));
+        float horGlow = pow(1.0 - h, 5.5);
+        vec3 glowTint = uIsSunset > 0.5 ? vec3(0.96, 0.55, 0.16) : (uIsDay > 0.5 ? vec3(0.75, 0.90, 0.98) : (uIsIce > 0.5 ? vec3(0.68, 0.84, 0.98) : vec3(0.09, 0.18, 0.24)));
+        col = mix(col, glowTint, horGlow * (uIsDay > 0.5 || uIsSunset > 0.5 ? 0.52 : 0.35));
+
+        // Seamless 3D cloud bands projected onto sky dome above horizon
+        if (d.y > 0.015) {
+          vec2 cloudUV = d.xz / (d.y + 0.16) * 0.85 + vec2(2.4, 1.1);
+          float cl = fbm(cloudUV * 1.45);
+          float cloudMask = smoothstep(0.50, 0.78, cl) * smoothstep(0.02, 0.22, d.y) * smoothstep(0.92, 0.28, d.y);
+          vec3 cloudCol = uIsSunset > 0.5 ? vec3(0.98, 0.72, 0.44) : (uIsDay > 0.5 || uIsIce > 0.5 ? vec3(0.97, 0.98, 1.0) : vec3(0.14, 0.20, 0.29));
+          col = mix(col, cloudCol, cloudMask * (uIsDay > 0.5 || uIsSunset > 0.5 ? 0.55 : 0.36));
+        }
+
+        // Crisp Moon / Sun disc + radial atmospheric scattering (zero rectangle crop!)
+        float sunAmt = max(dot(d, normalize(uSunDir)), 0.0);
+        if (uIsDay > 0.5 || uIsSunset > 0.5 || uIsIce > 0.5) {
+          vec3 sunTint = uIsIce > 0.5 ? vec3(0.88, 0.96, 1.0) : vec3(1.0, 0.92, 0.72);
+          col += sunTint * pow(sunAmt, 14.0) * (uIsIce > 0.5 ? 0.26 : 0.34);
+          col += vec3(1.0, 0.99, 0.92) * smoothstep(0.9984, 0.9994, sunAmt) * 0.92;
+        } else {
+          col += vec3(0.65, 0.76, 0.90) * pow(sunAmt, 24.0) * 0.22;
+          col += vec3(0.96, 0.98, 1.0) * smoothstep(0.9989, 0.9996, sunAmt) * 0.88;
+        }
+
+        // Subtle high-frequency dithering to prevent dark gradient banding
+        float dith = (hash21(gl_FragCoord.xy) - 0.5) * (1.2 / 255.0);
+        gl_FragColor = vec4(max(col + dith, vec3(0.0)), 1.0);
+      }
+    `
+  });
+
+  const geo = new THREE.SphereGeometry(1250, 48, 32);
+  const skyMesh = new THREE.Mesh(geo, skyMat);
+  grp.add(skyMesh);
+
+  // Crisp 3D starfield on night maps (organic distribution, sharp pinpoint sprites, zero grid lines!)
+  if (!isDay && !isSunset && !isIce) {
+    const starCount = 950;
+    const positions = new Float32Array(starCount * 3);
+    const colors = new Float32Array(starCount * 3);
+    let seed = 4219;
+    function rand() {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
     }
+    for (let i = 0; i < starCount; i++) {
+      const u = rand();
+      const v = rand();
+      const phi = u * Math.PI * 2;
+      const cosTheta = 0.08 + v * 0.92;
+      const sinTheta = Math.sqrt(Math.max(0, 1 - cosTheta * cosTheta));
+      const r = 1190;
+      positions[i * 3] = r * sinTheta * Math.cos(phi);
+      positions[i * 3 + 1] = r * cosTheta;
+      positions[i * 3 + 2] = r * sinTheta * Math.sin(phi);
+      const bright = 0.45 + rand() * 0.55;
+      const warm = rand();
+      colors[i * 3] = bright * (warm > 0.7 ? 1.0 : 0.88);
+      colors[i * 3 + 1] = bright * 0.94;
+      colors[i * 3 + 2] = bright * (warm < 0.35 ? 1.0 : 0.88);
+    }
+    const sc = document.createElement('canvas');
+    sc.width = 32;
+    sc.height = 32;
+    const sctx = sc.getContext('2d');
+    const sgrad = sctx.createRadialGradient(16, 16, 0, 16, 16, 14);
+    sgrad.addColorStop(0, 'rgba(255,255,255,1)');
+    sgrad.addColorStop(0.35, 'rgba(226,232,240,0.65)');
+    sgrad.addColorStop(1, 'rgba(255,255,255,0)');
+    sctx.fillStyle = sgrad;
+    sctx.fillRect(0, 0, 32, 32);
+
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    starGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const starMat = new THREE.PointsMaterial({
+      size: 5.5,
+      sizeAttenuation: true,
+      map: new THREE.CanvasTexture(sc),
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      fog: false
+    });
+    grp.add(new THREE.Points(starGeo, starMat));
   }
 
-  const tex = new THREE.CanvasTexture(c);
-  const geo = new THREE.SphereGeometry(750, 32, 20);
-  const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false });
-  return new THREE.Mesh(geo, mat);
+  return grp;
 }
 
 const TREE_TEX_CACHE = {};
@@ -594,53 +674,134 @@ function createRealisticTree(x, z, scale, kind) {
   return grp;
 }
 
+const MTN_TEX_CACHE = {};
+function createMountainRockTexture(mapId) {
+  if (MTN_TEX_CACHE[mapId]) return MTN_TEX_CACHE[mapId];
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#c8cfd8';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Diagonal cliff strata, crags & scree crevices so mountains look rocky instead of smooth clay
+  for (let i = 0; i < 220; i++) {
+    const x = (i * 73) % 512;
+    const y = (i * 137) % 512;
+    const len = 35 + (i % 6) * 28;
+    const dark = i % 3 === 0;
+    ctx.strokeStyle = dark ? 'rgba(30, 41, 59, 0.34)' : 'rgba(255, 255, 255, 0.24)';
+    ctx.lineWidth = 2 + (i % 4);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + len * 0.8, y + (dark ? 16 : -10));
+    ctx.stroke();
+  }
+  for (let i = 0; i < 4200; i++) {
+    const rx = (i * 197 + (i % 13) * 19) % 512;
+    const ry = (i * 293 + (i % 7) * 23) % 512;
+    const sz = 2 + (i % 4);
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(15, 23, 42, 0.16)' : 'rgba(248, 250, 252, 0.14)';
+    ctx.fillRect(rx, ry, sz, sz);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(22, 6);
+  MTN_TEX_CACHE[mapId] = tex;
+  return tex;
+}
+
 function createMountainRing(map) {
-  // Sculpted continuous 3D mountain range outside all tracks & valley props (300m to 740m)
-  const radialSegs = 16;
-  const thetaSegs = 96;
-  const innerR = 300;
-  const outerR = 740;
+  // Multi-layered craggy rocky mountain ranges outside all tracks (305m to 1040m)
+  const radialSegs = 28;
+  const thetaSegs = 280;
+  const innerR = 305;
+  const outerR = 1040;
   const geo = new THREE.RingGeometry(innerR, outerR, thetaSegs, radialSegs);
   geo.rotateX(-Math.PI / 2);
 
   const pos = geo.attributes.position;
-  const colors = [];
-  const lowCol = new THREE.Color(
-    map.id === 'ice' ? 0xcbd5e1 : (map.id === 'canyon' ? 0x6b321b : (map.id === 'tokyo' ? 0x0f172a : 0x1e3f24))
-  );
-  const midCol = new THREE.Color(
-    map.id === 'ice' ? 0x64748b : (map.id === 'canyon' ? 0xb45309 : (map.id === 'tokyo' ? 0x1e293b : 0x3f4e4f))
-  );
-  const peakCol = new THREE.Color(
-    map.id === 'ice' ? 0xf8fafc : (map.id === 'canyon' ? 0xd97706 : (map.id === 'touge' ? 0xe2e8f0 : 0x64748b))
-  );
+  const isCanyon = map.id === 'canyon';
+  const isIce = map.id === 'ice';
+  const isTouge = map.id === 'touge';
+  const isCity = map.id === 'city_highway';
+  const maxH = isCanyon ? 175 : (isIce || isTouge ? 215 : (isCity ? 105 : 155));
+
+  // World-space multi-octave ridged noise (sharp peaks, ridges, spurs & glacial valleys)
+  function vNoise(x, z) {
+    return (
+      Math.sin(x * 0.011 + z * 0.008) * 0.42 +
+      Math.cos(x * 0.019 - z * 0.017) * 0.31 +
+      Math.sin(x * 0.037 + z * 0.043) * 0.17 +
+      Math.cos(x * 0.071 - z * 0.064) * 0.10
+    );
+  }
+  function ridgedHeight(x, z, t) {
+    const wx = x + 38 * Math.sin(z * 0.009);
+    const wz = z + 38 * Math.cos(x * 0.009);
+    const n1 = 1.0 - Math.abs(Math.sin(wx * 0.0068 + wz * 0.0052) + Math.cos(wx * 0.0044 - wz * 0.0061) * 0.65) * 0.6;
+    const n2 = 1.0 - Math.abs(Math.sin(wx * 0.017 - wz * 0.014));
+    const n3 = 1.0 - Math.abs(vNoise(wx, wz));
+    const crag = Math.max(0, n1) * 0.56 + Math.pow(Math.max(0, n2), 1.7) * 0.30 + Math.pow(Math.max(0, n3), 1.5) * 0.14;
+    // Two distinct height envelopes: closer rocky foothills (t ~ 0.25) + taller towering alpine peaks behind (t ~ 0.65)
+    const foothill = Math.exp(-Math.pow((t - 0.24) / 0.18, 2)) * 0.48;
+    const alpine = Math.exp(-Math.pow((t - 0.64) / 0.27, 2)) * 1.05;
+    const edgeFade = Math.min(1, t / 0.10) * Math.min(1, (1 - t) / 0.12);
+    return Math.pow(Math.max(0, crag), 1.35) * (foothill + alpine) * edgeFade * maxH;
+  }
 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
     const r = Math.hypot(x, z);
     const t = Math.max(0, Math.min(1, (r - innerR) / (outerR - innerR)));
-    const ang = Math.atan2(z, x);
+    const y = ridgedHeight(x, z, t);
+    pos.setY(i, y - 1.2);
+  }
+  geo.computeVertexNormals();
 
-    const ridge1 = Math.abs(Math.sin(ang * 5.0 + r * 0.008));
-    const ridge2 = Math.sin(ang * 13.0 - r * 0.015) * 0.35 + 0.35;
-    const ridge3 = Math.cos(ang * 23.0 + r * 0.025) * 0.15 + 0.15;
-    const env = Math.pow(Math.sin(t * Math.PI), 0.72); // rises cleanly from innerR outside every road/prop
-    const maxH = map.id === 'canyon' ? 105 : (map.id === 'ice' || map.id === 'touge' ? 130 : 78);
-    const y = env * (ridge1 * 0.65 + ridge2 * 0.25 + ridge3 * 0.1) * maxH;
-    pos.setY(i, y - 0.8);
+  // Slope- & elevation-aware coloring: forested lower slopes, dark steep rock cliffs, snow/sandstone caps
+  const norm = geo.attributes.normal;
+  const colors = [];
+  const forestCol = new THREE.Color(isIce ? 0xbdd4e7 : (isCanyon ? 0x6b2f18 : (isTouge ? 0x102819 : (isCity ? 0x1b3f22 : 0x0f172a))));
+  const midSlopeCol = new THREE.Color(isIce ? 0x64748b : (isCanyon ? 0x9a3412 : (isTouge ? 0x26382b : 0x2d3c34)));
+  const cliffRockCol = new THREE.Color(isIce ? 0x334155 : (isCanyon ? 0xc2410c : 0x383e48));
+  const peakSnowCol = new THREE.Color(isCanyon ? 0xf59e0b : (isIce ? 0xf8fafc : (isTouge ? 0xe2e8f0 : (isCity ? 0x94a3b8 : 0x64748b))));
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = Math.max(0, pos.getY(i) + 1.2);
+    const z = pos.getZ(i);
+    const ny = Math.max(0, Math.min(1, norm.getY(i)));
+    const steepness = Math.max(0, Math.min(1, (0.86 - ny) / 0.45));
+    const hNorm = Math.min(1, y / (maxH * 0.68));
+    const patchJitter = Math.sin(x * 0.031 + z * 0.029) * 0.08;
 
     const c = new THREE.Color();
-    const hNorm = Math.min(1, y / (maxH * 0.72));
-    if (hNorm < 0.45) c.copy(lowCol).lerp(midCol, hNorm / 0.45);
-    else c.copy(midCol).lerp(peakCol, (hNorm - 0.45) / 0.55);
+    if (hNorm < 0.36) {
+      c.copy(forestCol).lerp(midSlopeCol, hNorm / 0.36);
+    } else {
+      c.copy(midSlopeCol).lerp(cliffRockCol, Math.min(1, (hNorm - 0.36) / 0.35));
+    }
+    // Exposed steep cliff faces stay craggy rock; flatter high ridges hold snow / bright cap
+    c.lerp(cliffRockCol, steepness * 0.78);
+    if ((isIce || isTouge || isCity) && hNorm + patchJitter > 0.56 && steepness < 0.62) {
+      const snowAmt = Math.min(1, (hNorm + patchJitter - 0.56) / 0.24) * (1 - steepness * 0.75);
+      c.lerp(peakSnowCol, snowAmt);
+    } else if (isCanyon && hNorm + patchJitter > 0.45) {
+      c.lerp(peakSnowCol, Math.min(1, (hNorm - 0.45) * 1.4) * 0.55);
+    }
     colors.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
 
+  const rockTex = createMountainRockTexture(map.id);
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
+    map: rockTex,
+    bumpMap: rockTex,
+    bumpScale: 2.8,
     roughness: 0.92,
     metalness: 0.04,
     flatShading: false
@@ -721,15 +882,15 @@ window.build3DTrack = function (map, samples) {
   const THREE = window.THREE;
   const trackGroup = new THREE.Group();
 
-  // Atmospheric Sky Dome + Sculpted Mountain Range around all maps
+  // Atmospheric Seamless Sky Dome + Multi-Layer Rocky Mountains around all maps
   const isDay = map.id === 'city_highway';
   const skyTop = isDay ? '#1d6fb8' : (map.id === 'canyon' ? '#9a3412' : (map.id === 'ice' ? '#1e3a5f' : '#050814'));
   const skyHorizon = isDay ? '#7cc4fa' : (map.id === 'canyon' ? '#f59e0b' : (map.id === 'ice' ? '#93c5fd' : '#' + new THREE.Color(map.skyColor).getHexString()));
-  trackGroup.add(createSkyDome(skyTop, skyHorizon, isDay || map.id === 'ice' || map.id === 'canyon'));
+  trackGroup.add(createSkyDome(skyTop, skyHorizon, isDay, map.id));
   trackGroup.add(createMountainRing(map));
 
-  // Textured Ground plane
-  const groundGeo = new THREE.PlaneGeometry(1800, 1800);
+  // Textured circular Ground plane (no square horizon corners)
+  const groundGeo = new THREE.CircleGeometry(1320, 64);
   const groundMat = new THREE.MeshStandardMaterial({
     map: createGroundTexture(map.groundColor),
     roughness: 0.94,
@@ -737,7 +898,7 @@ window.build3DTrack = function (map, samples) {
   });
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.05;
+  ground.position.y = -0.10;
   ground.receiveShadow = true;
   trackGroup.add(ground);
 
