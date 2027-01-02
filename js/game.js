@@ -799,6 +799,9 @@
         // Also switch left tab to Online so status/participants are visible
         document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === 'online'));
         document.querySelectorAll('.tab-content').forEach((c) => c.classList.toggle('active', c.id === 'tab-online'));
+        if (window.multiplayer && window.multiplayer.probePublicServers) {
+          window.multiplayer.probePublicServers();
+        }
       }
     });
   });
@@ -1014,7 +1017,7 @@
     if (gameMode === 'online' && !fromRemote && window.multiplayer && (window.multiplayer.role === 'offline' || window.multiplayer.role === 'passive')) {
       const fNick = quickFriendNick.value.trim() || friendNickInput.value.trim();
       if (fNick) window.multiplayer.joinRoom(profile.nickname || 'APEX_UA', fNick);
-      else window.multiplayer.hostRoom(profile.nickname || 'APEX_UA');
+      else window.multiplayer.joinPublicServer('srv1', profile.nickname || 'APEX_UA');
     }
 
     gameState = 'playing';
@@ -2823,6 +2826,75 @@
     }
   };
 
+  function renderPublicServers(countsObj) {
+    const servers = window.PUBLIC_SERVERS || [];
+    const mp = window.multiplayer;
+    const counts = countsObj || (mp ? mp.publicCounts : {}) || {};
+    const activeId = mp ? mp.activeServerId : null;
+
+    const listEl = document.getElementById('publicServerList');
+    if (listEl) {
+      listEl.innerHTML = '';
+      for (const srv of servers) {
+        const c = counts[srv.id];
+        const isActive = activeId === srv.id;
+        const countTxt = c === null || c === undefined ? '⏳ перевірка...' : (c > 0 ? `🟢 ${c} онлайн` : '⚪ 0 онлайн');
+        const card = document.createElement('div');
+        card.className = 'server-card' + (isActive ? ' active' : '');
+        card.innerHTML = `
+          <div class="server-meta">
+            <span class="server-name">${srv.name}</span>
+            <span class="server-online-badge ${c > 0 ? 'live' : ''}">${countTxt}</span>
+          </div>
+          <button type="button" class="shop-btn ${isActive ? 'active-badge' : 'equip'}">${isActive ? '✓ Обрано' : 'Увійти'}</button>
+        `;
+        card.querySelector('button').addEventListener('click', () => {
+          setGameMode('online');
+          if (mp) mp.joinPublicServer(srv.id, profile.nickname || 'APEX_UA');
+          renderPublicServers();
+        });
+        listEl.appendChild(card);
+      }
+    }
+
+    const quickEl = document.getElementById('onlineQuickServers');
+    if (quickEl) {
+      quickEl.innerHTML = '';
+      for (const srv of servers) {
+        const c = counts[srv.id];
+        const isActive = activeId === srv.id;
+        const shortName = srv.name.split('•')[0].trim();
+        const countShort = c === null || c === undefined ? '...' : `${c} онл.`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'quick-srv-btn' + (isActive ? ' active' : '');
+        btn.innerHTML = `<span>${shortName}</span><small>${countShort}</small>`;
+        btn.addEventListener('click', () => {
+          setGameMode('online');
+          if (mp) mp.joinPublicServer(srv.id, profile.nickname || 'APEX_UA');
+          renderPublicServers();
+        });
+        quickEl.appendChild(btn);
+      }
+    }
+  }
+
+  if (window.multiplayer) {
+    window.multiplayer.onServerCountsChange = (c) => renderPublicServers(c);
+  }
+  const refreshServersBtn = document.getElementById('refreshServersBtn');
+  if (refreshServersBtn) {
+    refreshServersBtn.addEventListener('click', () => {
+      if (window.multiplayer && window.multiplayer.probePublicServers) window.multiplayer.probePublicServers();
+    });
+  }
+  document.querySelectorAll('.tab-btn[data-tab="online"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      renderPublicServers();
+      if (window.multiplayer && window.multiplayer.probePublicServers) window.multiplayer.probePublicServers();
+    });
+  });
+
   // Init
   saveProfile();
   renderCars();
@@ -2830,11 +2902,22 @@
   renderSkins();
   renderTuning();
   renderMaps();
+  renderPublicServers();
   loadTrack(selectedMap);
   rebuildPlayerCarMesh();
   updateSoundButtons();
   if (window.preloadBlenderCars) window.preloadBlenderCars(selectedCar.id);
   if (window.preloadBlenderEnv) window.preloadBlenderEnv();
-  if (window.multiplayer) window.multiplayer.publishNick(profile.nickname || 'APEX_UA');
+  if (window.multiplayer) {
+    window.multiplayer.publishNick(profile.nickname || 'APEX_UA');
+    setTimeout(() => {
+      if (window.multiplayer.probePublicServers) window.multiplayer.probePublicServers();
+    }, 900);
+    setInterval(() => {
+      if (gameState === 'menu' && window.multiplayer.probePublicServers) {
+        window.multiplayer.probePublicServers();
+      }
+    }, 12000);
+  }
   requestAnimationFrame(animate);
 })();

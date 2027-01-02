@@ -1480,6 +1480,97 @@ kbd {
   background: linear-gradient(135deg, rgba(245, 158, 11, 0.38), rgba(234, 179, 8, 0.25));
 }
 
+/* 3 Public Online Servers UI */
+.server-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+.server-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.server-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+.server-card.active {
+  border-color: #08d9d6;
+  background: rgba(8, 217, 214, 0.12);
+}
+.server-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.server-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.server-online-badge {
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+.server-online-badge.live {
+  color: #4ade80;
+  font-weight: 700;
+}
+.online-divider {
+  text-align: center;
+  font-size: 0.72rem;
+  color: #64748b;
+  margin: 2px 0;
+}
+.online-quick {
+  flex-direction: column;
+  gap: 6px;
+}
+.quick-servers-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.quick-srv-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 5px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  color: #f8fafc;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.quick-srv-btn.active {
+  border-color: #08d9d6;
+  background: rgba(8, 217, 214, 0.16);
+}
+.quick-srv-btn small {
+  font-size: 0.68rem;
+  color: #4ade80;
+}
+.quick-nick-row {
+  display: flex;
+  gap: 6px;
+}
+.quick-nick-row input {
+  flex: 1;
+}
+
 /* FINISH MODAL */
 .modal {
   position: fixed;

@@ -112,16 +112,21 @@
           <div id="tuningList" class="shop-list"></div>
         </div>
 
-        <!-- TAB 4: ONLINE MULTIPLAYER BY NICKNAME -->
+        <!-- TAB 4: ONLINE MULTIPLAYER BY NICKNAME & 3 PUBLIC SERVERS -->
         <div id="tab-online" class="tab-content">
           <div class="panel-header">
-            <h2>Онлайн-Гонка по Ніку</h2>
+            <h2>Онлайн-Сервери та Гонка</h2>
             <span id="onlineStatusBadge" class="tag">ОФЛАЙН</span>
           </div>
           <div class="online-box">
-            <p class="online-desc">Введіть свій нік зверху — він буде на номерах вашого авто. Створіть гонку або введіть нік друга, щоб кататись разом онлайн!</p>
+            <div class="server-head-row">
+              <span>🌐 Відкриті сервери (грають усі)</span>
+              <button id="refreshServersBtn" type="button" class="mini-btn">🔄 Оновити</button>
+            </div>
+            <div id="publicServerList" class="server-list"></div>
+            <div class="online-divider">або приватна кімната по ніку</div>
             <div class="online-actions">
-              <button id="hostOnlineBtn" class="shop-btn equip" style="width:100%;padding:10px;">📡 Створити гонку (по моєму ніку)</button>
+              <button id="hostOnlineBtn" class="shop-btn equip" style="width:100%;padding:10px;">📡 Створити кімнату (по моєму ніку)</button>
             </div>
             <div class="online-join-row">
               <input id="friendNickInput" type="text" maxlength="10" placeholder="Нік друга..." />
@@ -169,8 +174,11 @@
         </div>
 
         <div id="onlineQuickBar" class="online-quick hidden">
-          <input id="quickFriendNick" type="text" maxlength="10" placeholder="Нік друга (або порожньо для хосту)..." />
-          <button id="quickJoinBtn" type="button" class="shop-btn">Увійти по ніку</button>
+          <div id="onlineQuickServers" class="quick-servers-row"></div>
+          <div class="quick-nick-row">
+            <input id="quickFriendNick" type="text" maxlength="10" placeholder="Або нік друга..." />
+            <button id="quickJoinBtn" type="button" class="shop-btn">По ніку</button>
+          </div>
         </div>
 
         <div class="controls-hint">
@@ -378,11 +386,11 @@
     </div>
   </div>
 
-  <script src="js/crazygames.js?v=48"></script>
-  <script src="js/cars.js?v=48"></script>
-  <script src="js/maps.js?v=48"></script>
-  <script src="js/audio.js?v=48"></script>
-  <script src="js/multiplayer.js?v=48"></script>
-  <script src="js/game.js?v=48"></script>
+  <script src="js/crazygames.js?v=49"></script>
+  <script src="js/cars.js?v=49"></script>
+  <script src="js/maps.js?v=49"></script>
+  <script src="js/audio.js?v=49"></script>
+  <script src="js/multiplayer.js?v=49"></script>
+  <script src="js/game.js?v=49"></script>
 </body>
 </html>

@@ -17,6 +17,12 @@
     }
   };
 
+  window.PUBLIC_SERVERS = [
+    { id: 'srv1', name: 'Сервер 1 • Європа', badge: 'ОСНОВНИЙ', peerId: 'apexdrift3d-pub-srv1' },
+    { id: 'srv2', name: 'Сервер 2 • Дріфт Арена', badge: 'ДРІФТ', peerId: 'apexdrift3d-pub-srv2' },
+    { id: 'srv3', name: 'Сервер 3 • Україна', badge: 'UA', peerId: 'apexdrift3d-pub-srv3' }
+  ];
+
   function slugifyNick(nick) {
     const low = (nick || 'apex').trim().toLowerCase();
     let out = '';
@@ -53,6 +59,10 @@
       this.onRemoteMapSync = null;
       this.onRemoteLeave = null;
       this.onRemoteLeaveRace = null;
+      this.activeServerId = null;
+      this.publicCounts = { srv1: null, srv2: null, srv3: null };
+      this.onServerCountsChange = null;
+      this._probing = false;
 
       window.addEventListener('beforeunload', () => {
         this._sendBye();
@@ -80,6 +90,10 @@
       const list = [addLabel(this.myNick)];
       for (const p of this.remotePlayers.values()) {
         list.push(addLabel(p.nick));
+      }
+      if (this.activeServerId) {
+        this.publicCounts[this.activeServerId] = list.length;
+        if (this.onServerCountsChange) this.onServerCountsChange({ ...this.publicCounts });
       }
       this.onPlayersChange(list);
     }
@@ -158,6 +172,7 @@
       this.role = 'offline';
       this.roomSlug = '';
       this.targetNick = '';
+      this.activeServerId = null;
       if (!silent) {
         this._notifyStatus('ОФЛАЙН', false);
         this._notifyPlayers();
@@ -193,6 +208,21 @@
 
     _handleIncomingPacket(senderId, pkt, viaBc = false) {
       if (!pkt || !pkt.type) return;
+
+      if (pkt.type === 'probe') {
+        if (viaBc && this.bc && (this.role === 'host' || this.role === 'client')) {
+          try {
+            this.bc.postMessage({
+              type: 'probe_ack',
+              serverId: this.activeServerId,
+              count: 1 + this.remotePlayers.size,
+              senderId: this.myTabId
+            });
+          } catch {}
+        }
+        return;
+      }
+      if (pkt.type === 'probe_ack') return;
 
       if (pkt.type === 'bye') {
         if (this.remotePlayers.has(senderId)) {
@@ -542,6 +572,263 @@
     broadcastState(state) {
       if (this.role !== 'host' && this.role !== 'client') return;
       this._broadcastRaw({ type: 'state', ...state, senderId: this.myTabId });
+    }
+
+    joinPublicServer(serverId, myNick) {
+      const srv = (window.PUBLIC_SERVERS || []).find((s) => s.id === serverId);
+      if (!srv) return;
+      this.disconnect(true);
+      this.myNick = (myNick || 'APEX_UA').trim().toUpperCase().slice(0, 10) || 'APEX_UA';
+      this.activeServerId = srv.id;
+      this.roomSlug = 'pub-' + srv.id;
+      this.targetNick = srv.name;
+      this.role = 'host';
+      this._setupLocalBroadcast('pub_' + srv.id);
+      this._startHeartbeat();
+      this._notifyStatus(`ПІДКЛЮЧЕННЯ ДО ${srv.name}...`, false);
+      this._notifyPlayers();
+
+      if (this.bc) {
+        this.bc.postMessage({
+          type: 'hello',
+          nick: this.myNick,
+          mapId: this.currentMapId,
+          gameMode: this.currentGameMode,
+          senderId: this.myTabId,
+          replyNeeded: true
+        });
+      }
+
+      if (typeof window.Peer === 'undefined') {
+        this._notifyStatus(`${srv.name} (${1 + this.remotePlayers.size} ОНЛАЙН)`, true);
+        return;
+      }
+
+      const seq = this._sessionSeq;
+      const connectAsClient = () => {
+        if (seq !== this._sessionSeq) return;
+        this.role = 'client';
+        try {
+          if (this.peer) {
+            try { this.peer.destroy(); } catch {}
+          }
+          const cp = new window.Peer(undefined, PEER_CONFIG);
+          this.peer = cp;
+          cp.on('open', () => {
+            if (seq !== this._sessionSeq) return;
+            const conn = cp.connect(srv.peerId, { reliable: false });
+            conn.on('open', () => {
+              if (seq !== this._sessionSeq) return;
+              this.conns.set(srv.peerId, conn);
+              this._notifyStatus(`${srv.name} • ОНЛАЙН`, true);
+              conn.send({
+                type: 'hello',
+                nick: this.myNick,
+                senderId: this.myTabId,
+                replyNeeded: true
+              });
+            });
+            conn.on('data', (data) => {
+              const sid = data && data.senderId ? data.senderId : srv.peerId;
+              this._handleIncomingPacket(sid, data, false);
+            });
+            conn.on('close', () => {
+              this.conns.delete(srv.peerId);
+              this.remotePlayers.delete(srv.peerId);
+              if (this.onRemoteLeave) this.onRemoteLeave(srv.peerId);
+              this._notifyPlayers();
+              if (seq === this._sessionSeq && this.activeServerId === srv.id) {
+                setTimeout(() => {
+                  if (seq === this._sessionSeq && this.activeServerId === srv.id) {
+                    this.joinPublicServer(srv.id, this.myNick);
+                  }
+                }, 400 + Math.random() * 600);
+              }
+            });
+          });
+          cp.on('error', () => {
+            if (seq !== this._sessionSeq) return;
+            this._notifyStatus(`${srv.name} (ЛОКАЛ)`, true);
+          });
+        } catch {
+          this._notifyStatus(`${srv.name} (ЛОКАЛ)`, true);
+        }
+      };
+
+      try {
+        const hp = new window.Peer(srv.peerId, PEER_CONFIG);
+        this.peer = hp;
+        hp.on('open', () => {
+          if (seq !== this._sessionSeq) return;
+          this.role = 'host';
+          this._notifyStatus(`${srv.name} • ОНЛАЙН`, true);
+          this._notifyPlayers();
+        });
+        hp.on('connection', (conn) => {
+          if (seq !== this._sessionSeq) return;
+          let handledProbe = false;
+          conn.on('open', () => {
+            if (seq !== this._sessionSeq) return;
+            // Wait briefly for first packet in case it's a lightweight server count probe
+            setTimeout(() => {
+              if (!handledProbe && seq === this._sessionSeq && conn.open && !this.conns.has(conn.peer)) {
+                this.conns.set(conn.peer, conn);
+                conn.send({
+                  type: 'hello',
+                  nick: this.myNick,
+                  mapId: this.currentMapId,
+                  gameMode: this.currentGameMode,
+                  senderId: this.myTabId,
+                  replyNeeded: false
+                });
+              }
+            }, 60);
+          });
+          conn.on('data', (data) => {
+            if (data && data.type === 'probe') {
+              handledProbe = true;
+              try {
+                conn.send({ type: 'probe_ack', serverId: srv.id, count: 1 + this.remotePlayers.size });
+              } catch {}
+              setTimeout(() => { try { conn.close(); } catch {} }, 120);
+              return;
+            }
+            if (!this.conns.has(conn.peer)) this.conns.set(conn.peer, conn);
+            const sid = data && data.senderId ? data.senderId : conn.peer;
+            this._handleIncomingPacket(sid, data, false);
+          });
+          conn.on('close', () => {
+            this.conns.delete(conn.peer);
+            if (!handledProbe) {
+              this.remotePlayers.delete(conn.peer);
+              if (this.onRemoteLeave) this.onRemoteLeave(conn.peer);
+              this._notifyPlayers();
+            }
+          });
+        });
+        hp.on('error', (err) => {
+          if (seq !== this._sessionSeq) return;
+          if (err && err.type === 'unavailable-id') {
+            connectAsClient();
+          } else {
+            this._notifyStatus(`${srv.name} (ЛОКАЛ)`, true);
+          }
+        });
+      } catch {
+        this._notifyStatus(`${srv.name} (ЛОКАЛ)`, true);
+      }
+    }
+
+    probePublicServers() {
+      const servers = window.PUBLIC_SERVERS || [];
+      if (this.activeServerId && (this.role === 'host' || this.role === 'client')) {
+        this.publicCounts[this.activeServerId] = 1 + this.remotePlayers.size;
+      }
+      if (this._probing) {
+        if (this.onServerCountsChange) this.onServerCountsChange({ ...this.publicCounts });
+        return;
+      }
+      this._probing = true;
+
+      const emit = () => {
+        if (this.onServerCountsChange) this.onServerCountsChange({ ...this.publicCounts });
+      };
+
+      // 1) Check same-browser tabs via BroadcastChannel
+      const bcDone = {};
+      if ('BroadcastChannel' in window) {
+        for (const srv of servers) {
+          if (this.activeServerId === srv.id) continue;
+          try {
+            const ch = new BroadcastChannel('apex_drift_3d_pub_' + srv.id);
+            ch.onmessage = (ev) => {
+              if (ev.data && ev.data.type === 'probe_ack') {
+                bcDone[srv.id] = true;
+                this.publicCounts[srv.id] = Math.max(1, ev.data.count || 1);
+                emit();
+              }
+            };
+            ch.postMessage({ type: 'probe', senderId: this.myTabId });
+            setTimeout(() => ch.close(), 1200);
+          } catch {}
+        }
+      }
+
+      if (typeof window.Peer === 'undefined') {
+        for (const srv of servers) {
+          if (this.activeServerId !== srv.id && !bcDone[srv.id]) this.publicCounts[srv.id] = 0;
+        }
+        this._probing = false;
+        emit();
+        return;
+      }
+
+      // 2) Probe remote PeerJS hosts for servers we aren't currently in
+      const targets = servers.filter((s) => s.id !== this.activeServerId);
+      if (!targets.length) {
+        this._probing = false;
+        emit();
+        return;
+      }
+      let remaining = targets.length;
+      let probePeer = null;
+      const finishOne = () => {
+        remaining--;
+        if (remaining <= 0) {
+          this._probing = false;
+          emit();
+          if (probePeer) {
+            setTimeout(() => { try { probePeer.destroy(); } catch {} }, 150);
+          }
+        }
+      };
+
+      try {
+        probePeer = new window.Peer(undefined, PEER_CONFIG);
+        probePeer.on('open', () => {
+          for (const srv of targets) {
+            let settled = false;
+            const settle = (count) => {
+              if (settled) return;
+              settled = true;
+              if (!bcDone[srv.id]) this.publicCounts[srv.id] = count;
+              emit();
+              finishOne();
+            };
+            const t = setTimeout(() => settle(0), 2000);
+            try {
+              const c = probePeer.connect(srv.peerId, { reliable: true });
+              c.on('open', () => {
+                try { c.send({ type: 'probe' }); } catch {}
+              });
+              c.on('data', (d) => {
+                if (d && d.type === 'probe_ack') {
+                  clearTimeout(t);
+                  settle(Math.max(1, d.count || 1));
+                  try { c.close(); } catch {}
+                }
+              });
+              c.on('error', () => {
+                clearTimeout(t);
+                settle(0);
+              });
+            } catch {
+              clearTimeout(t);
+              settle(0);
+            }
+          }
+        });
+        probePeer.on('error', () => {
+          for (const srv of targets) {
+            if (!bcDone[srv.id] && this.publicCounts[srv.id] === null) this.publicCounts[srv.id] = 0;
+          }
+          this._probing = false;
+          emit();
+        });
+      } catch {
+        this._probing = false;
+        emit();
+      }
     }
   }
 
